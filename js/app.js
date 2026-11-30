@@ -297,7 +297,7 @@
 
     return `<div class="stack-lg">
       <div class="hero">
-        <span class="deco" aria-hidden="true">🥑</span>
+        <span class="deco" aria-hidden="true">🍓</span>
         <h1>${greeting()}!</h1>
         <p>${summaryText}</p>
         <div class="actions">

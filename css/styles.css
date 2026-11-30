@@ -3,20 +3,20 @@
    Paleta quente (creme, verde-oliva, tomate) com modo escuro automático.
    ========================================================================== */
 :root {
-  --bg: #faf6ef;
+  --bg: #fdf4f6;
   --surface: #ffffff;
-  --surface-2: #f6f1e8;
-  --text: #1e2a23;
-  --text-2: #3d4a42;
-  --muted: #7a847d;
-  --border: #ebe3d6;
-  --border-strong: #d9cfbf;
+  --surface-2: #fcebf0;
+  --text: #2e1a22;
+  --text-2: #553a45;
+  --muted: #8f7480;
+  --border: #f3dde4;
+  --border-strong: #e8c3cf;
 
-  --primary: #24654a;
-  --primary-2: #2f7a58;
+  --primary: #c23b6e;
+  --primary-2: #e2628f;
   --primary-ink: #ffffff;
-  --primary-soft: #e4f0e8;
-  --accent: #e8673a;
+  --primary-soft: #fde3ec;
+  --accent: #f2709a;
   --gold: #e4a72b;
 
   --danger: #c2412f;
@@ -25,8 +25,8 @@
   --warn-soft: #fff0dc;
   --caution: #8a6d00;
   --caution-soft: #fbf3cf;
-  --ok: #24654a;
-  --ok-soft: #e4f0e8;
+  --ok: #2a8558;
+  --ok-soft: #e2f4ea;
 
   --loc-geladeira: #3b82c4;
   --loc-geladeira-soft: #e3effa;
@@ -47,19 +47,19 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #151a17;
-    --surface: #1d2420;
-    --surface-2: #242c27;
-    --text: #edf1ee;
-    --text-2: #c9d1cc;
-    --muted: #94a099;
-    --border: #2c3530;
-    --border-strong: #3a4540;
-    --primary: #6fcf9f;
-    --primary-2: #58b98a;
-    --primary-ink: #0d1a13;
-    --primary-soft: #1d3428;
-    --accent: #ff8a5c;
+    --bg: #1b1317;
+    --surface: #251a1f;
+    --surface-2: #2e2128;
+    --text: #f8edf1;
+    --text-2: #dcc8d0;
+    --muted: #ae96a0;
+    --border: #3a2a32;
+    --border-strong: #4b3640;
+    --primary: #f58fb3;
+    --primary-2: #f27aa4;
+    --primary-ink: #2a0e19;
+    --primary-soft: #3c2130;
+    --accent: #ff8fae;
     --gold: #f2c158;
     --danger: #ff8a7a;
     --danger-soft: #3b211d;
@@ -67,7 +67,7 @@
     --warn-soft: #3a2b17;
     --caution: #e9d571;
     --caution-soft: #333016;
-    --ok: #6fcf9f;
+    --ok: #7fd3a6;
     --ok-soft: #1d3428;
     --loc-geladeira: #7fb8ea;
     --loc-geladeira-soft: #1c2b3a;
@@ -123,7 +123,7 @@ svg { display: block; }
 }
 .topbar-inner { max-width: 1080px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
-.brand img { border-radius: 11px; box-shadow: 0 4px 12px -4px rgba(29, 77, 55, .5); }
+.brand img { border-radius: 11px; box-shadow: 0 4px 12px -4px rgba(158, 40, 86, .5); }
 .brand-name { display: block; font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; letter-spacing: -.01em; }
 .brand-date { display: block; font-size: .8rem; color: var(--muted); }
 .brand-date::first-letter { text-transform: uppercase; }
@@ -169,7 +169,7 @@ svg { display: block; }
 .fab {
   position: fixed; z-index: 19; right: 20px; bottom: calc(96px + env(safe-area-inset-bottom));
   width: 58px; height: 58px; border-radius: 20px; border: 0; cursor: pointer;
-  background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 75%, #8a2a0d));
+  background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #9e2856));
   color: #fff; display: grid; place-items: center;
   box-shadow: 0 12px 24px -8px color-mix(in srgb, var(--accent) 70%, transparent);
   transition: transform .15s;
@@ -203,11 +203,11 @@ main { max-width: 1080px; margin: 0 auto; padding: 20px 16px; outline: none; ani
   position: relative; overflow: hidden;
   border-radius: 26px; padding: 24px 22px;
   background:
-    radial-gradient(420px 220px at 105% -20%, rgba(255, 200, 120, .35), transparent 60%),
-    radial-gradient(300px 200px at -10% 120%, rgba(255, 255, 255, .12), transparent 60%),
-    linear-gradient(140deg, #2a7553 0%, #1c4a35 100%);
+    radial-gradient(420px 220px at 105% -20%, rgba(255, 214, 228, .55), transparent 60%),
+    radial-gradient(300px 200px at -10% 120%, rgba(255, 255, 255, .16), transparent 60%),
+    linear-gradient(140deg, #ec7aa2 0%, #c23b6e 55%, #9e2856 100%);
   color: #fff;
-  box-shadow: 0 18px 40px -16px rgba(28, 74, 53, .6);
+  box-shadow: 0 18px 40px -16px rgba(158, 40, 86, .6);
 }
 .hero h1 { font-size: clamp(1.6rem, 5vw, 2.2rem); font-weight: 600; position: relative; }
 .hero p { color: rgba(255, 255, 255, .86); margin-top: 8px; max-width: 46ch; position: relative; }
@@ -216,7 +216,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 20px 16px; outline: none; ani
 .hero .actions { margin-top: 18px; position: relative; z-index: 1; }
 .hero .btn { background: rgba(255, 255, 255, .14); color: #fff; border-color: rgba(255, 255, 255, .25); }
 .hero .btn:hover { background: rgba(255, 255, 255, .22); border-color: rgba(255, 255, 255, .4); }
-.hero .btn.light { background: #fff; color: #1c4a35; border-color: #fff; }
+.hero .btn.light { background: #fff; color: #9e2856; border-color: #fff; }
 @media (max-width: 560px) { .hero { padding-right: 80px; } .hero .deco { font-size: 58px; right: 10px; top: 14px; bottom: auto; } }
 
 .welcome { text-align: center; padding: 40px 24px 32px; }
@@ -247,7 +247,8 @@ main { max-width: 1080px; margin: 0 auto; padding: 20px 16px; outline: none; ani
 .stat.warn .num { color: var(--warn); }
 .stat.ok .stat-ico { background: var(--ok-soft); color: var(--ok); }
 .stat.ok .num { color: var(--ok); }
-.stat.info .stat-ico { background: var(--loc-geladeira-soft); color: var(--loc-geladeira); }
+.stat.info .stat-ico { background: var(--primary-soft); color: var(--primary); }
+.stat.info .num { color: var(--primary); }
 
 /* Botões e campos ----------------------------------------------------------- */
 .btn {
@@ -314,8 +315,8 @@ input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; accent-color:
 }
 .chip:hover { border-color: var(--border-strong); }
 .chip .count { background: var(--surface-2); color: var(--muted); border-radius: 99px; padding: 0 7px; font-size: .78rem; }
-.chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
-.chip[aria-pressed="true"] .count { background: color-mix(in srgb, var(--bg) 20%, transparent); color: var(--bg); }
+.chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.chip[aria-pressed="true"] .count { background: color-mix(in srgb, var(--primary-ink) 22%, transparent); color: var(--primary-ink); }
 
 /* Itens de estoque ------------------------------------------------------------ */
 .list { display: grid; gap: 10px; }
@@ -380,7 +381,7 @@ input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; accent-color:
 }
 .recipe-card:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(60, 45, 20, .05), 0 16px 32px -12px rgba(60, 45, 20, .25); }
 .cover {
-  --c1: #d8e8df; --c2: #9cc5ae;
+  --c1: #fde1ea; --c2: #f4a6c0;
   position: relative; height: 110px; display: grid; place-items: center;
   background:
     radial-gradient(circle at 20% 20%, rgba(255, 255, 255, .45), transparent 45%),
@@ -391,17 +392,18 @@ input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; accent-color:
 .cover .status { position: absolute; top: 10px; right: 10px; }
 .cover .status .pill { background: rgba(255, 255, 255, .94); box-shadow: 0 2px 6px rgba(0, 0, 0, .1); color: #4b544e; }
 .cover .status .pill.ok { color: #1f6b47; }
-.cover .status .pill.atencao { color: #8a5a00; }
+.cover .status .pill.atencao { color: #9e2856; }
 .cover .cat { position: absolute; left: 10px; bottom: 10px; background: rgba(255, 255, 255, .88); color: #3a3a2e; font-size: .72rem; font-weight: 800; padding: 2px 9px; border-radius: 99px; }
-.cover.cat-rapida { --c1: #ffe3a3; --c2: #f7bf5a; }
-.cover.cat-cafe-da-manha { --c1: #ffe0c7; --c2: #f4a978; }
-.cover.cat-prato-principal { --c1: #ffcdb8; --c2: #e98a6a; }
-.cover.cat-acompanhamento { --c1: #e6ebbf; --c2: #b9c97a; }
-.cover.cat-sopa { --c1: #ffd9a8; --c2: #eea25b; }
-.cover.cat-salada { --c1: #cdeccd; --c2: #86c98e; }
-.cover.cat-doce { --c1: #ffd5e2; --c2: #ef97b4; }
-.cover.cat-molho { --c1: #ffc9c0; --c2: #e57a6c; }
-.cover.cat-lanche { --c1: #fbe8a6; --c2: #e7c35f; }
+/* Capas em uma família de rosas: do pêssego ao lilás */
+.cover.cat-rapida { --c1: #ffe4dc; --c2: #f7a99a; }
+.cover.cat-cafe-da-manha { --c1: #ffe6ea; --c2: #f6b3bf; }
+.cover.cat-prato-principal { --c1: #ffd6dc; --c2: #ea8098; }
+.cover.cat-acompanhamento { --c1: #f6e0f2; --c2: #d9a3d0; }
+.cover.cat-sopa { --c1: #ffe0d6; --c2: #f0a08a; }
+.cover.cat-salada { --c1: #fbe3ec; --c2: #e9a2bd; }
+.cover.cat-doce { --c1: #ffd9e8; --c2: #f28cb4; }
+.cover.cat-molho { --c1: #ffd2d6; --c2: #e57487; }
+.cover.cat-lanche { --c1: #f3e2ff; --c2: #c9a6ec; }
 @media (prefers-color-scheme: dark) { .cover { filter: saturate(.85) brightness(.85); } }
 .recipe-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; flex: 1; }
 .recipe-body h3 { font-size: 1.12rem; }
