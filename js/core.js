@@ -82,7 +82,7 @@
   ]);
 
   function stripAccents(s) {
-    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
 
   function normalize(s) {

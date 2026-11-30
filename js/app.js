@@ -1,4 +1,9 @@
-/* Interface do aplicativo. Os dados ficam salvos no próprio navegador (localStorage). */
+/*
+ * Interface do aplicativo.
+ * - Aberto como página no Claude: os dados ficam num banco compartilhado (capacidade `db`),
+ *   então todas as pessoas com acesso veem e alteram a mesma despensa, ao vivo.
+ * - Aberto direto no navegador (ex.: GitHub Pages): os dados ficam no próprio navegador.
+ */
 (function () {
   'use strict';
 
@@ -15,26 +20,147 @@
     return { version: 1, items: [], customRecipes: [], hiddenRecipes: [], shopping: [], history: [], settings: { ...DEFAULT_SETTINGS } };
   }
 
-  function loadState() {
+  function loadLocal() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return emptyState();
       const s = JSON.parse(raw);
       return { ...emptyState(), ...s, settings: { ...DEFAULT_SETTINGS, ...(s.settings || {}) } };
     } catch (e) {
-      console.error(e);
       return emptyState();
     }
   }
 
-  let state = loadState();
+  let state = emptyState();
+  // 'loading' → aguardando o banco; 'cloud' → banco compartilhado; 'local' → só neste navegador
+  const store = { mode: 'loading', db: null, myId: null, readOnly: false, stale: false, sample: null, downloads: null, user: null };
+
+  // Coleções do banco ↔ listas do estado. Cada item vira um documento próprio, para que duas
+  // pessoas mexendo ao mesmo tempo não apaguem as alterações uma da outra.
+  const COLLECTIONS = { items: 'items', customRecipes: 'recipes', shopping: 'shopping', history: 'history' };
+  const SORTERS = {
+    items: (a, b) => (a.addedAt || '') < (b.addedAt || '') ? -1 : 1,
+    customRecipes: (a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'),
+    shopping: (a, b) => (a.createdAt || '') < (b.createdAt || '') ? -1 : 1,
+    history: (a, b) => (a.date || '') < (b.date || '') ? 1 : -1,
+  };
+  const synced = { items: new Map(), customRecipes: new Map(), shopping: new Map(), history: new Map(), settings: '' };
+  const settingsDoc = () => JSON.stringify({ ...state.settings, hiddenRecipes: state.hiddenRecipes });
+
+  // Fila de escrita: uma gravação por vez, na ordem em que aconteceram.
+  let writeChain = Promise.resolve();
+  function enqueue(fn) {
+    writeChain = writeChain.then(fn).catch((e) => {
+      if (e && e.code === 'invalid_argument') {
+        store.readOnly = true;
+        toast('Você só tem permissão para ver esta despensa.');
+        render();
+      } else if (e && e.code === 'quota_exceeded') toast('O banco de dados está cheio. Apague itens antigos do histórico.');
+      else toast('Não foi possível salvar agora. Tente de novo em instantes.');
+    });
+  }
+
+  function syncCloud() {
+    for (const [key, coll] of Object.entries(COLLECTIONS)) {
+      const current = new Map(state[key].map((o) => [o.id, o]));
+      for (const [id, obj] of current) {
+        const json = JSON.stringify(obj);
+        if (synced[key].get(id) !== json) {
+          synced[key].set(id, json);
+          const body = JSON.parse(json);
+          enqueue(() => store.db.doc(`${coll}/${id}`).set(body));
+        }
+      }
+      for (const id of [...synced[key].keys()]) {
+        if (!current.has(id)) {
+          synced[key].delete(id);
+          enqueue(() => store.db.doc(`${coll}/${id}`).delete());
+        }
+      }
+    }
+    const s = settingsDoc();
+    if (s !== synced.settings) {
+      synced.settings = s;
+      const body = JSON.parse(s);
+      enqueue(() => store.db.doc('settings/main').set(body));
+    }
+  }
 
   function save() {
+    if (store.mode === 'cloud') return syncCloud();
+    if (store.mode !== 'local') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       toast('Não foi possível salvar neste navegador. Faça um backup em "Mais".');
     }
+  }
+
+  function startCloud(db) {
+    store.mode = 'cloud';
+    store.db = db;
+    const pending = new Set([...Object.keys(COLLECTIONS), 'settings']);
+    const loaded = (key, snapMeta) => {
+      if (snapMeta && snapMeta.fromCache) return;
+      pending.delete(key);
+      if (!pending.size) { clearTimeout(timer); store.stale = false; }
+    };
+    const timer = setTimeout(() => { store.stale = true; scheduleRender(); }, 10000);
+    for (const [key, coll] of Object.entries(COLLECTIONS)) {
+      db.collection(coll).onSnapshot(
+        (snap) => {
+          const list = snap.docs.map((d) => ({ ...JSON.parse(JSON.stringify(d.data())), id: d.id }));
+          state[key] = list.sort(SORTERS[key]);
+          synced[key] = new Map(list.map((o) => [o.id, JSON.stringify(o)]));
+          loaded(key, snap.metadata);
+          scheduleRender();
+        },
+        () => { store.stale = true; scheduleRender(); },
+      );
+    }
+    db.doc('settings/main').onSnapshot(
+      (snap) => {
+        const d = snap.exists ? snap.data() : {};
+        state.settings = { ...DEFAULT_SETTINGS, basics: d.basics || DEFAULT_SETTINGS.basics, soonDays: d.soonDays || DEFAULT_SETTINGS.soonDays };
+        state.hiddenRecipes = Array.isArray(d.hiddenRecipes) ? [...d.hiddenRecipes] : [];
+        synced.settings = snap.exists ? settingsDoc() : synced.settings;
+        loaded('settings', snap.metadata);
+        scheduleRender();
+      },
+      () => { store.stale = true; scheduleRender(); },
+    );
+  }
+
+  function startLocal() {
+    store.mode = 'local';
+    state = loadLocal();
+    render();
+  }
+
+  async function boot() {
+    render();
+    if (!window.claude || typeof window.claude.use !== 'function') return startLocal();
+    const [db, user, sample, downloads] = await Promise.all(
+      ['db', 'user', 'sample', 'downloads'].map((n) => window.claude.use(n).catch(() => null)),
+    );
+    store.user = user;
+    store.sample = sample;
+    store.downloads = downloads;
+    if (!db) return startLocal();
+    if (user) {
+      store.myId = await user.id();
+      if ((await user.can('data.write')) === false) store.readOnly = true;
+    }
+    startCloud(db);
+    render();
+  }
+
+  // Várias atualizações do banco chegando juntas viram uma só renderização.
+  let renderQueued = false;
+  function scheduleRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => { renderQueued = false; render(); });
   }
 
   const ui = {
@@ -54,15 +180,15 @@
   const findRecipe = (id) => BUILTIN.find((r) => r.id === id) || state.customRecipes.find((r) => r.id === id);
 
   function addHistory(type, text) {
-    state.history.unshift({ id: uid(), date: nowISO(), type, text });
+    state.history.unshift({ id: uid(), date: nowISO(), type, text, ...(store.myId ? { by: store.myId } : {}) });
     state.history = state.history.slice(0, 300);
   }
 
-  function addToShopping(name, qty = 0, unit = 'un') {
+  function addToShopping(name, qty = 0, unit = 'un', forRecipe = '') {
     const key = C.itemKey(name);
     const existing = state.shopping.find((s) => !s.done && C.itemKey(s.name) === key);
     if (existing) return false;
-    state.shopping.push({ id: uid(), name, qty, unit, done: false });
+    state.shopping.push({ id: uid(), name, qty, unit, done: false, createdAt: nowISO(), ...(forRecipe ? { forRecipe } : {}) });
     return true;
   }
 
@@ -207,6 +333,10 @@
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });
+  // Fechar a janela (X, Esc ou clique fora) cancela uma receita da IA ainda em criação.
+  modal.addEventListener('close', () => {
+    if (aiCtl) { aiCtl.abort(); aiCtl = null; }
+  });
 
   const closeBtn = () => `<button class="close-x" data-action="close-modal" aria-label="Fechar">${icon('x')}</button>`;
   const modalHead = (title, sub = '') =>
@@ -241,7 +371,41 @@
       fab.setAttribute('aria-label', fabAction[1]);
     }
     const view = $('#view');
-    view.innerHTML = { inicio: renderHome, estoque: renderStock, receitas: renderRecipes, compras: renderShopping, mais: renderMore }[ui.tab]();
+    if (store.mode === 'loading') {
+      fab.hidden = true;
+      view.innerHTML = `<div class="loading"><div class="spinner" aria-hidden="true"></div><p>Abrindo a despensa…</p></div>`;
+      return;
+    }
+    // Mantém o campo em que a pessoa está digitando quando chegam mudanças de outra pessoa.
+    const active = document.activeElement;
+    const focusId = active && active.id && view.contains(active) ? active.id : null;
+    const sel = focusId && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+    const banner = store.readOnly
+      ? `<div class="banner">${icon('alert')} Você pode ver esta despensa, mas não alterar. Peça acesso de edição a quem compartilhou.</div>`
+      : store.stale
+        ? `<div class="banner">${icon('alert')} Sem conexão com os dados compartilhados no momento. O que aparece pode estar desatualizado.</div>`
+        : '';
+    view.innerHTML = banner + { inicio: renderHome, estoque: renderStock, receitas: renderRecipes, compras: renderShopping, mais: renderMore }[ui.tab]();
+    if (focusId) {
+      const el = document.getElementById(focusId);
+      if (el) {
+        el.focus();
+        if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* campo sem seleção */ }
+      }
+    }
+    if (ui.tab === 'mais') fillNames();
+  }
+
+  // Mostra quem fez cada movimentação (só na versão compartilhada).
+  async function fillNames() {
+    const els = $$('[data-uid]');
+    if (!els.length || !store.user) return;
+    const ids = [...new Set(els.map((e) => e.dataset.uid))];
+    const ps = await store.user.profiles(ids);
+    els.forEach((e) => {
+      const p = ps[e.dataset.uid];
+      e.textContent = p && p.isMe ? 'você' : (p && p.name) || 'outra pessoa';
+    });
   }
 
   function goTo(tab) {
@@ -302,7 +466,7 @@
         <p>${summaryText}</p>
         <div class="actions">
           <button class="btn light" data-action="goto" data-tab="receitas">${icon('chef')} O que cozinhar?</button>
-          <button class="btn" data-action="new-item">${icon('plus')} Novo item</button>
+          ${store.sample ? `<button class="btn" data-action="ai-recipe">${icon('sparkle')} Criar receita com IA</button>` : `<button class="btn" data-action="new-item">${icon('plus')} Novo item</button>`}
         </div>
       </div>
 
@@ -415,7 +579,8 @@
     const chip = (k, emoji, label) =>
       `<button class="chip" data-action="recipe-filter" data-filter="${k}" aria-pressed="${f.filter === k}"><span aria-hidden="true">${emoji}</span>${label}<span class="count">${n[k]}</span></button>`;
     return `<div class="page-head"><div><h2>Receitas</h2><p>Sugestões a partir do que você tem em casa</p></div>
-        <button class="btn primary" data-action="new-recipe">${icon('plus')} Nova receita</button></div>
+        <div class="actions">${store.sample ? `<button class="btn primary" data-action="ai-recipe">${icon('sparkle')} Criar com IA</button>` : ''}
+        <button class="btn ${store.sample ? '' : 'primary'}" data-action="new-recipe">${icon('plus')} Nova receita</button></div></div>
       <div class="chips">${chip('pode', '✅', 'Posso fazer agora')}${chip('quase', '🛒', 'Falta pouco')}${chip('vencendo', '⏰', 'Aproveitar o que vence')}${chip('todas', '📖', 'Todas')}</div>
       <div class="toolbar">
         <label class="search">${icon('search')}<input type="search" id="recipe-q" placeholder="Buscar receita ou ingrediente…" value="${esc(f.q)}" aria-label="Buscar receita" /></label>
@@ -434,23 +599,82 @@
     const row = (s) => `<div class="row ${s.done ? 'done' : ''}">
         <input type="checkbox" data-action="toggle-shop" data-id="${s.id}" ${s.done ? 'checked' : ''} aria-label="Comprado: ${esc(s.name)}" />
         <div class="avatar" aria-hidden="true">${foodEmoji(s.name)}</div>
-        <div class="main"><div class="name">${esc(s.name)}</div>${s.qty ? `<div class="meta"><span class="qty">${esc(C.formatQty(s.qty, s.unit))}</span></div>` : ''}</div>
+        <div class="main"><div class="name">${esc(s.name)}</div>${s.qty || s.forRecipe ? `<div class="meta">${s.qty ? `<span class="qty">${esc(C.formatQty(s.qty, s.unit))}</span>` : ''}${s.forRecipe ? `<span class="pill">para ${esc(s.forRecipe)}</span>` : ''}</div>` : ''}</div>
         <div class="row-actions">
-          <button class="btn sm soft" data-action="shop-to-stock" data-id="${s.id}" title="Cadastrar no estoque">${icon('box')} Guardar</button>
+          <button class="btn sm soft" data-action="shop-to-stock" data-id="${s.id}" title="Guardar no estoque" aria-label="Guardar ${esc(s.name)} no estoque">${icon('box')}<span class="btn-label"> Guardar</span></button>
           <button class="btn sm ghost icon-only danger" data-action="del-shop" data-id="${s.id}" aria-label="Remover ${esc(s.name)}" title="Remover">${icon('x')}</button>
         </div></div>`;
     return `<div class="page-head"><div><h2>Lista de compras</h2><p>${pending.length ? plural(pending.length, 'item para comprar', 'itens para comprar') : 'Tudo em dia'}</p></div>
         <div class="actions">${pending.length ? `<button class="btn" data-action="copy-shop">${icon('share')} Compartilhar</button>` : ''}
         ${done.length ? `<button class="btn ghost" data-action="clear-shop">Limpar comprados</button>` : ''}</div></div>
-      <form class="toolbar" id="shop-form">
-        <label class="search">${icon('plus')}<input type="text" id="shop-input" placeholder="Ex.: 2 kg de arroz" aria-label="Novo item da lista" list="ing-names" autocomplete="off" /></label>
-        <button class="btn primary" type="submit">Adicionar</button>
+      <form class="card market" id="shop-form">
+        <label for="shop-input" class="market-title">O que você quer comprar no mercado?</label>
+        <div class="toolbar" style="margin:0">
+          <label class="search">${icon('plus')}<input type="text" id="shop-input" placeholder="Ex.: 2 kg de arroz, café, 1 dúzia de ovos" aria-label="Novo item da lista" list="ing-names" autocomplete="off" /></label>
+          <button class="btn primary" type="submit">Adicionar</button>
+        </div>
+        <span class="hint">Dá para colocar vários de uma vez, separados por vírgula.</span>
+        ${(() => {
+          const sugg = unlockSuggestions();
+          return sugg.length ? `<div class="quick"><span class="hint">Sugestões para liberar mais receitas:</span>
+            <div class="chips" style="margin:0">${sugg.map((x) => `<button type="button" class="chip" data-action="quick-shop" data-name="${esc(x.name)}"><span aria-hidden="true">${foodEmoji(x.name)}</span>${esc(x.name)}<span class="count">+${x.n}</span></button>`).join('')}</div></div>` : '';
+        })()}
       </form>
       <datalist id="ing-names">${ingredientNameSuggestions().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
       ${state.shopping.length ? `<div class="list">${pending.map(row).join('')}</div>
         ${done.length ? `<div class="group-title">Comprados</div><div class="list">${done.map(row).join('')}</div>` : ''}`
         : emptyBox('🛍️', 'Lista vazia', 'Itens que acabam ao cozinhar e ingredientes que faltam nas receitas podem vir para cá.')}
       ${done.length ? `<p class="muted small" style="margin-top:14px">Dica: toque em “Guardar” para cadastrar no estoque o que você comprou.</p>` : ''}`;
+  }
+
+  // O que falta comprar para uma receita: o que não tem e a diferença do que tem pouco.
+  function shoppingNeeds(a) {
+    return a.missing.concat(a.partial).map((row) => {
+      let qty = row.needed;
+      if (row.status === 'parcial' && row.have && !row.have.unknown) qty = Math.max(0, row.needed - row.have.total);
+      const unit = row.ing.unit;
+      // Arredonda para cima o que se compra por unidade (ex.: 1,4 ovo → 2 ovos).
+      if (C.UNITS[unit] && C.UNITS[unit].group === 'unidade') qty = Math.ceil(qty - 1e-9);
+      return { name: row.ing.name.split(/\s+ou\s+/i)[0], qty: C.round(qty, 2), unit, partial: row.status === 'parcial' };
+    });
+  }
+
+  function shopNeedsHtml(a, recipeName) {
+    const needs = shoppingNeeds(a);
+    if (!needs.length) return '';
+    store.pendingNeeds = { recipeName, needs };
+    const listed = new Set(state.shopping.filter((x) => !x.done).map((x) => C.itemKey(x.name)));
+    const rows = needs.map((n, i) => {
+      const inList = listed.has(C.itemKey(n.name));
+      return `<label class="need ${inList ? 'in-list' : ''}"><input type="checkbox" data-need="${i}" ${inList ? 'disabled' : 'checked'} />
+        <span class="need-emoji" aria-hidden="true">${foodEmoji(n.name)}</span>
+        <span class="need-name">${esc(n.name)}${n.partial ? ' <span class="muted small">(complementar)</span>' : ''}</span>
+        <span class="need-qty">${inList ? 'já está na lista' : n.qty ? esc(C.formatQty(n.qty, n.unit)) : ''}</span></label>`;
+    }).join('');
+    const pendingCount = needs.filter((n) => !listed.has(C.itemKey(n.name))).length;
+    return `<section class="shop-box">
+      <div class="shop-box-head"><h3>🛒 Lista de compras desta receita</h3><span class="muted small">${plural(needs.length, 'item', 'itens')}</span></div>
+      <div class="needs">${rows}</div>
+      ${pendingCount ? `<button class="btn primary" data-action="add-needs">${icon('cart')} Adicionar à lista de compras</button>`
+        : `<p class="ok-text small">${icon('check')} Tudo já está na sua lista de compras.</p>`}
+    </section>`;
+  }
+
+  // Ingredientes que mais aparecem faltando nas receitas "quase prontas".
+  function unlockSuggestions() {
+    const listed = new Set(state.shopping.filter((x) => !x.done).map((x) => C.itemKey(x.name)));
+    const count = new Map();
+    C.suggestRecipes(allRecipes(), state.items, state.settings, today())
+      .filter((sg) => sg.category === 'quase')
+      .forEach((sg) => sg.missing.forEach((row) => {
+        const name = row.ing.name.split(/\s+ou\s+/i)[0];
+        const key = C.itemKey(name);
+        if (listed.has(key)) return;
+        const cur = count.get(key) || { name, n: 0 };
+        cur.n++;
+        count.set(key, cur);
+      }));
+    return [...count.values()].sort((a, b) => b.n - a.n).slice(0, 8);
   }
 
   // Mais ------------------------------------------------------------------------
@@ -474,7 +698,9 @@
 
       <section class="card stack">
         ${cardTitle('download', 'Backup dos dados')}
-        <p class="muted small">Os dados ficam salvos neste navegador. Exporte um backup para guardar ou levar para outro aparelho.</p>
+        <p class="muted small">${store.mode === 'cloud'
+          ? 'Os dados ficam salvos na nuvem e são compartilhados com quem tem acesso a esta página. Você também pode guardar uma cópia ou importar um backup da versão antiga.'
+          : 'Os dados ficam salvos neste navegador. Exporte um backup para guardar ou levar para outro aparelho.'}</p>
         <div class="actions">
           <button class="btn" data-action="export">${icon('download')} Exportar backup</button>
           <label class="btn" style="display:inline-flex">Importar backup<input type="file" id="import-file" accept="application/json,.json" hidden /></label>
@@ -489,7 +715,7 @@
       <section class="card stack" style="grid-column:1/-1">
         ${cardTitle('history', 'Histórico')}
         ${hist.length ? `<div class="list">${hist.map((h) => `<div class="row"><span class="history-ico" aria-hidden="true">${histEmoji[h.type] || '•'}</span>
-          <div class="main"><div style="font-weight:600">${esc(h.text)}</div><div class="muted small">${new Date(h.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div></div></div>`).join('')}</div>`
+          <div class="main"><div style="font-weight:600">${esc(h.text)}</div><div class="muted small">${new Date(h.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${h.by && store.mode === 'cloud' ? ` · por <span data-uid="${esc(h.by)}">…</span>` : ''}</div></div></div>`).join('')}</div>`
           : `<p class="muted">Nenhuma movimentação ainda.</p>`}
       </section>
     </div>`;
@@ -692,6 +918,7 @@
       <div class="modal-content">
         ${callout}
         <section class="stack"><h3>Ingredientes</h3><ul class="ing-list">${items}</ul></section>
+        ${shopNeedsHtml(a, r.name)}
         ${r.steps ? `<section class="stack"><h3>Modo de preparo</h3><p class="steps">${esc(r.steps)}</p></section>` : ''}
         <div class="actions">
           ${r.builtin
@@ -702,10 +929,220 @@
         </div>
       </div>
       <div class="modal-foot">
-        ${lacking.length ? `<button class="btn" data-action="recipe-to-shop" data-id="${esc(r.id)}">${icon('cart')} Faltantes para compras</button>` : ''}
         <button class="btn primary" data-action="cook" data-id="${esc(r.id)}">${icon('chef')} Fiz esta receita</button>
       </div>`,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Receita criada pela IA (só na versão aberta no Claude)
+  // ---------------------------------------------------------------------------
+  const AI_CATEGORIES = ['Prato principal', 'Rápida', 'Café da manhã', 'Lanche', 'Acompanhamento', 'Sopa', 'Salada', 'Doce', 'Molho'];
+  const aiPrefs = { type: 'Qualquer', servings: 2, strict: true, useSoon: true, notes: '' };
+  const aiSeen = [];
+  let aiCtl = null;
+
+  function stockForPrompt() {
+    const t = today();
+    return C.usableItems(state.items, t)
+      .sort(C.fefo)
+      .slice(0, 150)
+      .map((i) => {
+        const e = C.expiryInfo(i.expiry, t);
+        return `- ${i.name}: ${C.formatQty(i.quantity, i.unit)}${e.days != null && e.days <= 7 ? ` (${e.label})` : ''}`;
+      })
+      .join('\n');
+  }
+
+  function aiPrompt(p) {
+    return [
+      'Você cozinha comida caseira brasileira com criatividade e praticidade. Crie UMA receita caseira para uma família, em português do Brasil.',
+      '',
+      'ESTOQUE DISPONÍVEL EM CASA (nome: quantidade, e validade quando está perto de vencer):',
+      stockForPrompt() || '- (estoque vazio)',
+      '',
+      `ITENS BÁSICOS QUE SEMPRE TÊM: ${state.settings.basics.join(', ') || 'nenhum'}`,
+      '',
+      'REGRAS:',
+      p.strict
+        ? '- Use SOMENTE ingredientes do estoque e os itens básicos. Não invente nada que não esteja na lista.'
+        : '- Use principalmente o estoque; pode incluir no máximo 2 ingredientes que não estão na lista.',
+      '- Não peça mais quantidade do que existe no estoque.',
+      p.useSoon ? '- Priorize os itens que estão perto de vencer.' : '',
+      p.type !== 'Qualquer' ? `- Tipo de receita: ${p.type}.` : '',
+      `- Rendimento: ${p.servings} porções.`,
+      p.notes ? `- Pedido da família: ${p.notes}` : '',
+      aiSeen.length ? `- Seja diferente destas receitas já sugeridas: ${aiSeen.slice(-8).join('; ')}.` : '',
+      '- Ao usar um item do estoque, escreva o nome dele igual ao da lista.',
+      '',
+      'Responda só com um objeto JSON, sem texto antes ou depois, neste formato:',
+      '{"name": "Nome da receita", "emoji": "um único emoji de comida", "category": "uma destas: ' + AI_CATEGORIES.join(', ') + '",',
+      ' "time": minutos (número), "servings": porções (número),',
+      ' "ingredients": ["200 g de farinha de trigo", "3 ovos", "1 xícara de leite", "2 colheres de sopa de manteiga", "1 dente de alho", "Sal a gosto", "Queijo ralado (opcional)"],',
+      ' "steps": "1. Primeiro passo.\\n2. Segundo passo.\\n3. ..."}',
+      'Cada ingrediente no formato "quantidade unidade de nome". Unidades aceitas: g, kg, ml, l, xícara, colher de sopa, colher de chá, dente, lata, caixa, fatia, ou só o número para unidades (ex.: "3 ovos"). Use "a gosto" para temperos e "(opcional)" quando não for obrigatório.',
+    ].filter((l) => l !== '').join('\n');
+  }
+
+  function recipeFromAi(o) {
+    if (!o || typeof o !== 'object') return null;
+    const name = String(o.name || '').trim().slice(0, 90);
+    const ingredients = (Array.isArray(o.ingredients) ? o.ingredients : [])
+      .slice(0, 30)
+      .map((x) => C.parseIngredientLine(String(x)))
+      .filter(Boolean);
+    if (!name || !ingredients.length) return null;
+    const num = (v, def, max) => Math.min(max, Math.max(1, Math.round(Number(v)) || def));
+    return {
+      id: 'ia-' + uid(),
+      name,
+      emoji: [...String(o.emoji || '')].slice(0, 2).join('').trim() || '✨',
+      category: AI_CATEGORIES.includes(o.category) ? o.category : 'Minhas receitas',
+      time: num(o.time, 30, 600),
+      servings: num(o.servings, aiPrefs.servings, 50),
+      ingredients,
+      steps: String(o.steps || '').trim().slice(0, 5000),
+      ai: true,
+    };
+  }
+
+  function aiErrorText(code) {
+    if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'].includes(code)) {
+      store.sample = null;
+      return 'A criação de receitas com IA não está disponível para você nesta página.';
+    }
+    if (code === 'rate_limited') return 'Muitos pedidos seguidos, ou o limite de uso do Claude foi atingido. Tente de novo daqui a pouco.';
+    if (code === 'session_expired') return 'Sua sessão expirou. Entre de novo no Claude e tente outra vez.';
+    if (['invalid_json', 'empty_completion', 'refused'].includes(code)) return 'Não consegui montar a receita desta vez. Tente de novo ou mude o pedido.';
+    return 'Algo deu errado na conexão. Tente de novo.';
+  }
+
+  function openAiForm(errorMsg = '') {
+    const p = aiPrefs;
+    const opts = ['Qualquer', ...AI_CATEGORIES].map((c) => `<option ${c === p.type ? 'selected' : ''}>${esc(c)}</option>`).join('');
+    openModal(
+      `${modalHead('✨ Criar receita com IA', 'O Claude cria uma receita com o que vocês têm em casa agora.')}
+      <form id="ai-form">
+        <div class="modal-content">
+          ${errorMsg ? `<div class="callout warn">${icon('alert')} ${esc(errorMsg)}</div>` : ''}
+          <div class="grid-2">
+            <label>Que tipo de receita?<select name="type">${opts}</select></label>
+            <label>Para quantas porções?
+              <span class="stepper"><button type="button" data-step="-1" aria-label="Menos">−</button><input name="servings" type="number" min="1" max="50" value="${p.servings}" inputmode="numeric" /><button type="button" data-step="1" aria-label="Mais">+</button></span></label>
+          </div>
+          <fieldset class="choice">
+            <legend>Ingredientes</legend>
+            <label class="check"><input type="radio" name="strict" value="1" ${p.strict ? 'checked' : ''} /> Só com o que tenho em casa</label>
+            <label class="check"><input type="radio" name="strict" value="0" ${p.strict ? '' : 'checked'} /> Pode faltar 1 ou 2 itens (vão para a lista de compras)</label>
+          </fieldset>
+          <label class="check"><input type="checkbox" name="useSoon" ${p.useSoon ? 'checked' : ''} /> Aproveitar o que vence logo</label>
+          <label>Algum pedido? <span class="hint">(opcional)</span>
+            <input name="notes" maxlength="200" value="${esc(p.notes)}" placeholder="Ex.: sem lactose, algo com frango, para o jantar" /></label>
+        </div>
+        <div class="modal-foot"><button type="button" class="btn" data-action="close-modal">Cancelar</button>
+          <button type="submit" class="btn primary">${icon('sparkle')} Criar receita</button></div>
+      </form>`,
+      (el) => {
+        const form = $('#ai-form', el);
+        $$('[data-step]', el).forEach((b) =>
+          b.addEventListener('click', () => {
+            form.servings.value = Math.min(50, Math.max(1, (parseInt(form.servings.value, 10) || 2) + +b.dataset.step));
+          }),
+        );
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          Object.assign(aiPrefs, {
+            type: form.type.value,
+            servings: Math.min(50, Math.max(1, parseInt(form.servings.value, 10) || 2)),
+            strict: form.strict.value === '1',
+            useSoon: form.useSoon.checked,
+            notes: form.notes.value.trim(),
+          });
+          runAi();
+        });
+      },
+    );
+  }
+
+  async function runAi() {
+    if (!store.sample) return openAiForm('A criação de receitas com IA não está disponível aqui.');
+    aiCtl = new AbortController();
+    const ctl = aiCtl;
+    openModal(
+      `${modalHead('✨ Criando sua receita')}
+      <div class="modal-content"><div class="ai-thinking">
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="ai-status">Olhando o que tem na despensa…</p>
+        <p class="muted small">Isso costuma levar de 10 a 40 segundos.</p>
+      </div></div>
+      <div class="modal-foot"><button class="btn" data-action="ai-stop">Parar</button></div>`,
+    );
+    try {
+      const data = await store.sample.json(aiPrompt(aiPrefs), {
+        signal: ctl.signal,
+        cache: false,
+        onText: () => {
+          const st = $('#ai-status');
+          if (st) st.textContent = 'Escrevendo a receita…';
+        },
+      });
+      if (ctl !== aiCtl) return;
+      const recipe = recipeFromAi(data);
+      if (!recipe) return openAiForm(aiErrorText('invalid_json'));
+      aiSeen.push(recipe.name);
+      showAiResult(recipe);
+    } catch (e) {
+      if (ctl !== aiCtl) return;
+      if (e && e.code === 'cancelled') return openAiForm();
+      openAiForm(aiErrorText(e && e.code));
+    }
+  }
+
+  function showAiResult(r) {
+    const a = C.analyzeRecipe(r, state.items, state.settings, today());
+    const mark = { ok: '✓', parcial: '!', faltando: '✕', opcional: '○', basico: '•' };
+    const label = { ok: 'tem em casa', parcial: 'quantidade insuficiente', faltando: 'não tem em casa', opcional: 'opcional', basico: 'item básico' };
+    const lacking = a.missing.concat(a.partial);
+    const items = a.rows
+      .map((row) => `<li><span class="st st-${row.status}" aria-hidden="true">${mark[row.status]}</span>
+        <div><div style="font-weight:700">${esc(C.ingredientToLine(row.ing).replace(/ \(opcional\)$/, ''))}</div><div class="muted small">${esc(label[row.status])}${row.ing.optional && row.status !== 'opcional' ? ' · opcional' : ''}</div></div></li>`)
+      .join('');
+    openModal(
+      `<div class="modal-cover cover ${catClass(r.category)}"><span class="emoji" aria-hidden="true">${esc(r.emoji)}</span>
+        <span class="cat">✨ Criada com IA</span>${closeBtn()}</div>
+      <div class="recipe-title"><h2>${esc(r.name)}</h2>
+        <div class="info"><span>${icon('clock')}${r.time} min</span><span>${icon('users')}${plural(r.servings, 'porção', 'porções')}</span><span>${esc(r.category)}</span></div></div>
+      <div class="modal-content">
+        ${a.canMake
+          ? `<div class="callout ok">${icon('check')} Vocês têm tudo para fazer esta receita!</div>`
+          : `<div class="callout warn">${icon('cart')} Falta: ${esc(lacking.map((x) => x.ing.name).join(', '))}</div>`}
+        <section class="stack"><h3>Ingredientes</h3><ul class="ing-list">${items}</ul></section>
+        ${shopNeedsHtml(a, r.name)}
+        ${r.steps ? `<section class="stack"><h3>Modo de preparo</h3><p class="steps">${esc(r.steps)}</p></section>` : ''}
+        <p class="muted small">Receita criada pela IA: confira quantidades e tempo de cozimento.</p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn ghost" data-action="ai-again">${icon('sparkle')} Outra</button>
+        <button class="btn" data-action="ai-save">Salvar</button>
+        <button class="btn primary" data-action="ai-cook">${icon('chef')} Fiz esta receita</button>
+      </div>`,
+    );
+    store.aiDraft = r;
+  }
+
+  function saveAiDraft() {
+    const r = store.aiDraft;
+    if (!r) return null;
+    if (!state.customRecipes.some((x) => x.id === r.id)) {
+      state.customRecipes.push({ ...r });
+      if (!aiPrefs.strict) {
+        const a = C.analyzeRecipe(r, state.items, state.settings, today());
+        a.missing.forEach((row) => addToShopping(row.ing.name.split(/\s+ou\s+/i)[0], row.needed, row.ing.unit));
+      }
+      save();
+      render();
+    }
+    return r.id;
   }
 
   // Preparar receita: mostra o que será descontado e permite ajustar.
@@ -890,7 +1327,17 @@
   // ---------------------------------------------------------------------------
   // Backup e exemplo
   // ---------------------------------------------------------------------------
-  function download(filename, content, type) {
+  async function download(filename, content, type) {
+    // Dentro do Claude, arquivos só podem ser salvos pela capacidade `downloads`.
+    if (store.downloads) {
+      try {
+        await store.downloads.save({ filename, data: content });
+      } catch (e) {
+        if (e && e.code !== 'declined') toast('Não foi possível salvar o arquivo neste aparelho.');
+      }
+      return;
+    }
+    if (window.claude) return toast('Salvar arquivos não está disponível aqui.');
     const blob = new Blob([content], { type });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -968,6 +1415,17 @@
     'open-recipe': (el) => openRecipe(el.dataset.id),
     cook: (el) => openCook(el.dataset.id),
     'new-recipe': () => openRecipeForm(null),
+    'ai-recipe': () => openAiForm(),
+    'ai-stop': () => { if (aiCtl) aiCtl.abort(); },
+    'ai-again': () => runAi(),
+    'ai-save': () => {
+      const id = saveAiDraft();
+      if (id) { toast('Receita salva em “Minhas receitas”'); openRecipe(id); }
+    },
+    'ai-cook': () => {
+      const id = saveAiDraft();
+      if (id) openCook(id);
+    },
     'edit-recipe': (el) => openRecipeForm(findRecipe(el.dataset.id)),
     'copy-recipe': (el) => openRecipeForm(findRecipe(el.dataset.id), true),
     'delete-recipe': (el) => {
@@ -982,6 +1440,22 @@
       save(); closeModal(); render(); toast('Receita ocultada (pode ser reexibida em “Mais”)');
     },
     'restore-recipes': () => { state.hiddenRecipes = []; save(); render(); toast('Receitas padrão reexibidas'); },
+    'add-needs': (el) => {
+      const pn = store.pendingNeeds;
+      if (!pn) return;
+      const picked = $$('[data-need]', $('#modal-body')).filter((c) => c.checked && !c.disabled).map((c) => pn.needs[+c.dataset.need]);
+      const added = picked.filter((n) => addToShopping(n.name, n.qty, n.unit, pn.recipeName));
+      save(); render();
+      const box = el.closest('.shop-box');
+      if (box) {
+        $$('[data-need]', box).forEach((c) => { if (c.checked) { c.disabled = true; c.closest('.need').classList.add('in-list'); } });
+        el.outerHTML = `<p class="ok-text small">${icon('check')} ${plural(added.length, 'item adicionado', 'itens adicionados')} à lista de compras.</p>`;
+      }
+      toast(added.length ? `${plural(added.length, 'item foi', 'itens foram')} para a lista de compras` : 'Esses itens já estão na lista');
+    },
+    'quick-shop': (el) => {
+      if (addToShopping(el.dataset.name)) { save(); render(); toast(`${el.dataset.name} na lista`); }
+    },
     'recipe-to-shop': (el) => {
       const a = C.analyzeRecipe(findRecipe(el.dataset.id), state.items, state.settings, today());
       const added = a.missing.concat(a.partial).filter((row) => addToShopping(row.ing.name.split(/\s+ou\s+/i)[0], row.status === 'faltando' ? row.needed : 0, row.ing.unit));
@@ -1005,8 +1479,8 @@
     'copy-shop': async () => {
       const text = 'Lista de compras:\n' + state.shopping.filter((s) => !s.done).map((s) => `- ${s.qty ? C.formatQty(s.qty, s.unit) + ' ' : ''}${s.name}`).join('\n');
       try {
-        if (navigator.share) await navigator.share({ text });
-        else { await navigator.clipboard.writeText(text); toast('Lista copiada'); }
+        if (navigator.share && !window.claude) await navigator.share({ text });
+        else { await navigator.clipboard.writeText(text); toast('Lista copiada — cole no WhatsApp'); }
       } catch (e) { /* compartilhamento cancelado */ }
     },
     export: () => download(`despensa-backup-${today()}.json`, JSON.stringify(state, null, 2), 'application/json'),
@@ -1074,9 +1548,11 @@
     if (e.target.id === 'shop-form') {
       e.preventDefault();
       const input = $('#shop-input');
-      const p = C.parseIngredientLine(input.value);
-      if (!p) return;
-      if (!addToShopping(p.name, p.qty, p.unit)) toast('Esse item já está na lista');
+      const parts = input.value.split(/[;\n]+|,(?!\d)/).map((t) => C.parseIngredientLine(t)).filter(Boolean);
+      if (!parts.length) return;
+      const added = parts.filter((p) => addToShopping(p.name, p.qty, p.unit));
+      if (!added.length) toast('Esses itens já estão na lista');
+      else if (added.length > 1) toast(`${added.length} itens adicionados`);
       save(); render();
       $('#shop-input').focus();
     }
@@ -1093,5 +1569,5 @@
   window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) { state = loadState(); render(); } });
 
   $$('[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon, '')));
-  render();
+  boot();
 })();

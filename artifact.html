@@ -1,0 +1,42 @@
+<meta charset="utf-8">
+<title>Minha Despensa</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Despensa compartilhada: estoque, validade, receitas e lista de compras.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<!-- Versão da página para publicar no Claude (dados compartilhados e receitas com IA).
+     O index.html é a mesma página para abrir direto no navegador. -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#inicio">
+      <img src="icon.svg" alt="" width="38" height="38">
+      <div>
+        <span class="brand-name">Minha Despensa</span>
+        <span id="today-label" class="brand-date"></span>
+      </div>
+    </a>
+    <nav class="tabs" id="tabs" aria-label="Seções">
+      <button data-tab="inicio" class="tab"><span class="ico" data-icon="home"></span><span class="tab-label">Início</span></button>
+      <button data-tab="estoque" class="tab"><span class="ico" data-icon="box"></span><span class="tab-label">Estoque</span></button>
+      <button data-tab="receitas" class="tab"><span class="ico" data-icon="chef"></span><span class="tab-label">Receitas</span></button>
+      <button data-tab="compras" class="tab"><span class="ico" data-icon="cart"></span><span class="tab-label">Compras</span><span class="badge" id="shop-count" hidden></span></button>
+      <button data-tab="mais" class="tab"><span class="ico" data-icon="sliders"></span><span class="tab-label">Mais</span></button>
+    </nav>
+  </div>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<button class="fab" id="fab" data-action="new-item" aria-label="Adicionar item ao estoque"><span data-icon="plus"></span></button>
+
+<dialog id="modal">
+  <div id="modal-body"></div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/core.js"></script>
+<script src="js/recipes.js"></script>
+<script src="js/app.js"></script>

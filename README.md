@@ -6,6 +6,18 @@ baixa automática no estoque quando você cozinha e **sugestões de receitas com
 Funciona no navegador do celular ou do computador, sem instalar nada e sem servidor.
 Os dados ficam salvos no próprio navegador.
 
+## Duas versões
+
+| | Página no Claude (`artifact.html`) | Navegador / GitHub Pages (`index.html`) |
+| --- | --- | --- |
+| Onde ficam os dados | Banco compartilhado na nuvem | Só no navegador do aparelho |
+| Várias pessoas na mesma despensa | Sim, ao vivo (com acesso de edição) | Não |
+| Criar receita com IA | Sim (usa a conta Claude de quem pede) | Não |
+| Precisa de conta no Claude | Sim | Não |
+
+As duas usam os mesmos arquivos de estilo e de código (`css/`, `js/`); o app detecta sozinho onde está
+rodando. Um backup exportado de uma versão pode ser importado na outra.
+
 ## Como usar
 
 1. Abra o `index.html` no navegador (dois cliques no arquivo já funcionam).
@@ -30,7 +42,13 @@ Os dados ficam salvos no próprio navegador.
 ### Outras funções
 
 - **Início**: resumo com itens vencidos, o que vence em 7 dias e sugestões para hoje.
-- **Compras**: lista de compras; “Guardar” cadastra o item comprado no estoque; “Compartilhar” manda a lista no WhatsApp.
+- **Compras**: campo “O que você quer comprar no mercado?” (aceita vários itens separados por vírgula),
+  sugestões de itens que liberam mais receitas, e a receita que pediu cada item. “Guardar” cadastra no
+  estoque o que foi comprado; “Compartilhar” copia a lista para mandar no WhatsApp.
+- **Lista de compras da receita**: cada receita mostra o que falta comprar (e quanto) e manda tudo para
+  a lista de compras com um toque.
+- **Criar receita com IA** (versão no Claude): escolha tipo, porções, “só com o que tenho” ou “pode faltar
+  1 ou 2 itens” e um pedido livre; a receita pode ser salva, preparada (com baixa no estoque) ou trocada por outra.
 - **Minhas receitas**: cadastre as suas escrevendo os ingredientes um por linha
   (`2 xícaras de farinha de trigo`, `Sal a gosto`, `Queijo ralado (opcional)`, `manteiga ou margarina`).
   As receitas padrão podem ser ocultadas ou copiadas para você editar.
