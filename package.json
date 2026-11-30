@@ -1,0 +1,10 @@
+{
+  "name": "minha-despensa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Controle de estoque da despensa e geladeira com sugestões de receitas",
+  "scripts": {
+    "test": "node --test tests/core.test.js",
+    "start": "python3 -m http.server 8080"
+  }
+}

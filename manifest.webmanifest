@@ -1,0 +1,11 @@
+{
+  "name": "Minha Despensa",
+  "short_name": "Despensa",
+  "description": "Controle de estoque da despensa e geladeira com sugestões de receitas.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f3ec",
+  "theme_color": "#2f6b4f",
+  "lang": "pt-BR",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

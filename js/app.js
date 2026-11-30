@@ -1,0 +1,956 @@
+/* Interface do aplicativo. Os dados ficam salvos no próprio navegador (localStorage). */
+(function () {
+  'use strict';
+
+  const C = window.Core;
+  const STORAGE_KEY = 'minha-despensa-v1';
+  const BUILTIN = window.DefaultRecipes.build(C);
+
+  const DEFAULT_SETTINGS = { basics: ['Sal', 'Água', 'Pimenta-do-reino'], soonDays: 3 };
+
+  // ---------------------------------------------------------------------------
+  // Estado
+  // ---------------------------------------------------------------------------
+  function emptyState() {
+    return { version: 1, items: [], customRecipes: [], hiddenRecipes: [], shopping: [], history: [], settings: { ...DEFAULT_SETTINGS } };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return emptyState();
+      const s = JSON.parse(raw);
+      return { ...emptyState(), ...s, settings: { ...DEFAULT_SETTINGS, ...(s.settings || {}) } };
+    } catch (e) {
+      console.error(e);
+      return emptyState();
+    }
+  }
+
+  let state = loadState();
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      toast('Não foi possível salvar neste navegador. Faça um backup em "Mais".');
+    }
+  }
+
+  const ui = {
+    tab: (location.hash || '#inicio').slice(1),
+    stock: { q: '', loc: 'todos', sort: 'validade' },
+    recipes: { q: '', filter: 'pode', category: 'todas' },
+  };
+
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const today = () => C.todayISO();
+  const nowISO = () => new Date().toISOString();
+
+  function allRecipes() {
+    const hidden = new Set(state.hiddenRecipes);
+    return BUILTIN.filter((r) => !hidden.has(r.id)).concat(state.customRecipes);
+  }
+  const findRecipe = (id) => BUILTIN.find((r) => r.id === id) || state.customRecipes.find((r) => r.id === id);
+
+  function addHistory(type, text) {
+    state.history.unshift({ id: uid(), date: nowISO(), type, text });
+    state.history = state.history.slice(0, 300);
+  }
+
+  function addToShopping(name, qty = 0, unit = 'un') {
+    const key = C.itemKey(name);
+    const existing = state.shopping.find((s) => !s.done && C.itemKey(s.name) === key);
+    if (existing) return false;
+    state.shopping.push({ id: uid(), name, qty, unit, done: false });
+    return true;
+  }
+
+  // Adiciona ao estoque, somando a um lote idêntico (mesmo produto, unidade, validade e local).
+  function addItem(data) {
+    const key = C.itemKey(data.name);
+    const same = state.items.find(
+      (i) => C.itemKey(i.name) === key && i.unit === data.unit && (i.expiry || '') === (data.expiry || '') && i.location === data.location,
+    );
+    if (same) same.quantity = C.round(same.quantity + data.quantity);
+    else state.items.push({ id: uid(), addedAt: nowISO(), ...data });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Utilidades de interface
+  // ---------------------------------------------------------------------------
+  const $ = (sel, el = document) => el.querySelector(sel);
+  const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  const unitOptions = (selected, units = C.STOCK_UNITS) =>
+    units.map((u) => `<option value="${u}" ${u === selected ? 'selected' : ''}>${esc(C.UNITS[u].label)}</option>`).join('');
+
+  const locationOptions = (selected) =>
+    Object.entries(C.LOCATIONS).map(([k, v]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${v}</option>`).join('');
+
+  function expiryPill(item) {
+    const info = C.expiryInfo(item.expiry, today());
+    const title = item.expiry ? `Validade: ${formatDate(item.expiry)}` : '';
+    return `<span class="pill ${info.status}" title="${title}">${esc(info.label)}</span>`;
+  }
+
+  const modal = $('#modal');
+  function openModal(html, onReady) {
+    $('#modal-body').innerHTML = html;
+    if (!modal.open) modal.showModal();
+    if (onReady) onReady($('#modal-body'));
+  }
+  function closeModal() {
+    if (modal.open) modal.close();
+  }
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeModal();
+  });
+
+  const modalHead = (title, sub = '') =>
+    `<div class="modal-head"><div><h2>${esc(title)}</h2>${sub ? `<p class="muted small">${sub}</p>` : ''}</div>
+     <button class="close-x" data-action="close-modal" aria-label="Fechar">×</button></div>`;
+
+  function ingredientNameSuggestions() {
+    const names = new Set();
+    BUILTIN.concat(state.customRecipes).forEach((r) =>
+      r.ingredients.forEach((i) => C.normalize(i.name).includes(' ou ') ? null : names.add(i.name)),
+    );
+    state.items.forEach((i) => names.add(i.name));
+    return [...names].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Renderização
+  // ---------------------------------------------------------------------------
+  function render() {
+    const valid = ['inicio', 'estoque', 'receitas', 'compras', 'mais'];
+    if (!valid.includes(ui.tab)) ui.tab = 'inicio';
+    $$('.tab').forEach((t) => (t.dataset.tab === ui.tab ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current')));
+    const pending = state.shopping.filter((s) => !s.done).length;
+    const badge = $('#shop-count');
+    badge.hidden = !pending;
+    badge.textContent = pending;
+    $('#today-label').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const view = $('#view');
+    view.innerHTML = { inicio: renderHome, estoque: renderStock, receitas: renderRecipes, compras: renderShopping, mais: renderMore }[ui.tab]();
+  }
+
+  function goTo(tab) {
+    ui.tab = tab;
+    history.replaceState(null, '', '#' + tab);
+    render();
+    window.scrollTo({ top: 0 });
+  }
+
+  // Início ----------------------------------------------------------------------
+  function renderHome() {
+    const t = today();
+    if (!state.items.length) {
+      return `<div class="card welcome">
+        <h2>Bem-vinda à sua despensa!</h2>
+        <p class="muted">Cadastre o que você tem na geladeira, freezer e despensa. O app avisa o que está vencendo,
+        sugere receitas com o que já existe em casa e dá baixa no estoque quando você cozinha.</p>
+        <div class="actions">
+          <button class="btn primary" data-action="new-item">+ Cadastrar item</button>
+          <button class="btn" data-action="bulk-add">Adicionar vários de uma vez</button>
+          <button class="btn ghost" data-action="load-sample">Ver com dados de exemplo</button>
+        </div>
+      </div>`;
+    }
+    const withInfo = state.items.map((i) => ({ ...i, info: C.expiryInfo(i.expiry, t) }));
+    const expired = withInfo.filter((i) => i.info.status === 'vencido').sort(C.fefo);
+    const soon = withInfo.filter((i) => i.info.days != null && i.info.days >= 0 && i.info.days <= 7).sort(C.fefo);
+    const suggestions = C.suggestRecipes(allRecipes(), state.items, state.settings, t);
+    const canMake = suggestions.filter((s) => s.category === 'pode');
+    const top = suggestions.filter((s) => s.category !== 'outras').slice(0, 4);
+
+    const itemRow = (i, action) => `<div class="row">
+        <div class="main"><div class="name">${esc(i.name)}</div>
+          <div class="meta"><span class="qty">${esc(C.formatQty(i.quantity, i.unit))}</span>${expiryPill(i)}<span class="pill loc">${C.LOCATIONS[i.location] || ''}</span></div></div>
+        <div class="row-actions">${action}</div></div>`;
+
+    return `<div class="stack-lg">
+      <div class="stats">
+        <button class="card stat" data-action="goto" data-tab="estoque"><div class="num">${state.items.length}</div><div class="muted small">itens em estoque</div></button>
+        <button class="card stat ${expired.length ? 'danger' : ''}" data-action="goto" data-tab="estoque"><div class="num">${expired.length}</div><div class="muted small">vencidos</div></button>
+        <button class="card stat ${soon.length ? 'warn' : ''}" data-action="goto" data-tab="estoque"><div class="num">${soon.length}</div><div class="muted small">vencem em 7 dias</div></button>
+        <button class="card stat ok" data-action="goto" data-tab="receitas"><div class="num">${canMake.length}</div><div class="muted small">receitas possíveis</div></button>
+      </div>
+
+      ${soon.length ? `<section><div class="section-head"><h2>Use logo</h2></div>
+        <div class="list">${soon.slice(0, 8).map((i) => itemRow(i, `<button class="btn sm" data-action="consume" data-id="${i.id}">Dar baixa</button>`)).join('')}</div></section>` : ''}
+
+      <section><div class="section-head"><h2>Que tal cozinhar hoje?</h2>
+        <button class="btn sm" data-action="goto" data-tab="receitas">Ver todas</button></div>
+        ${top.length ? `<div class="recipes">${top.map(recipeCard).join('')}</div>`
+          : `<div class="empty">Ainda não há receitas que combinem com seu estoque. Cadastre mais itens ou crie suas próprias receitas.</div>`}
+      </section>
+
+      ${expired.length ? `<section><div class="section-head"><h2>Vencidos</h2>
+        <button class="btn sm danger" data-action="discard-expired">Descartar todos</button></div>
+        <p class="muted small" style="margin-bottom:8px">Itens vencidos não entram nas sugestões de receitas.</p>
+        <div class="list">${expired.map((i) => itemRow(i, `<button class="btn sm danger" data-action="discard" data-id="${i.id}">Descartar</button>`)).join('')}</div></section>` : ''}
+    </div>`;
+  }
+
+  // Estoque ---------------------------------------------------------------------
+  function renderStock() {
+    const t = today();
+    const f = ui.stock;
+    const q = C.normalize(f.q);
+    let items = state.items.filter((i) => (f.loc === 'todos' || i.location === f.loc) && (!q || C.normalize(i.name).includes(q)));
+    const sorters = {
+      validade: C.fefo,
+      nome: (a, b) => a.name.localeCompare(b.name, 'pt-BR') || C.fefo(a, b),
+      recentes: (a, b) => (a.addedAt < b.addedAt ? 1 : -1),
+    };
+    items = items.sort(sorters[f.sort] || C.fefo);
+
+    const counts = { todos: state.items.length };
+    Object.keys(C.LOCATIONS).forEach((k) => (counts[k] = state.items.filter((i) => i.location === k).length));
+    const chips = [['todos', 'Tudo'], ...Object.entries(C.LOCATIONS)]
+      .map(([k, v]) => `<button class="chip" data-action="stock-loc" data-loc="${k}" aria-pressed="${f.loc === k}">${v} (${counts[k]})</button>`)
+      .join('');
+
+    const rows = items
+      .map(
+        (i) => `<div class="row">
+        <div class="main"><div class="name">${esc(i.name)}</div>
+          <div class="meta"><span class="qty">${esc(C.formatQty(i.quantity, i.unit))}</span>${expiryPill(i)}
+          ${f.loc === 'todos' ? `<span class="pill loc">${C.LOCATIONS[i.location] || ''}</span>` : ''}
+          ${i.expiry ? `<span class="muted small">${formatDate(i.expiry)}</span>` : ''}</div></div>
+        <div class="row-actions">
+          <button class="btn sm" data-action="consume" data-id="${i.id}" title="Dar baixa">Usar</button>
+          <button class="btn sm ghost" data-action="edit-item" data-id="${i.id}" aria-label="Editar ${esc(i.name)}">Editar</button>
+        </div></div>`,
+      )
+      .join('');
+
+    return `<div class="section-head"><h2>Estoque</h2>
+        <div class="actions"><button class="btn" data-action="bulk-add">Adicionar vários</button>
+        <button class="btn primary" data-action="new-item">+ Item</button></div></div>
+      <div class="chips">${chips}</div>
+      <div class="toolbar">
+        <input type="search" id="stock-q" placeholder="Buscar item…" value="${esc(f.q)}" aria-label="Buscar item" />
+        <select id="stock-sort" aria-label="Ordenar">
+          <option value="validade" ${f.sort === 'validade' ? 'selected' : ''}>Vence primeiro</option>
+          <option value="nome" ${f.sort === 'nome' ? 'selected' : ''}>Nome (A-Z)</option>
+          <option value="recentes" ${f.sort === 'recentes' ? 'selected' : ''}>Adicionados recentemente</option>
+        </select>
+      </div>
+      ${items.length ? `<div class="list">${rows}</div>`
+        : `<div class="empty">${state.items.length ? 'Nenhum item encontrado.' : 'Seu estoque está vazio. Toque em “+ Item” para começar.'}</div>`}`;
+  }
+
+  // Receitas --------------------------------------------------------------------
+  function recipeCard(s) {
+    const r = s.recipe;
+    let status;
+    if (s.canMake) status = `<span class="pill ok">Tem tudo</span>`;
+    else if (s.category === 'quase') status = `<span class="pill atencao">Falta ${s.lacking}</span>`;
+    else status = `<span class="pill">${s.ok}/${s.required}</span>`;
+    const lackingNames = s.missing.concat(s.partial).map((x) => x.ing.name + (x.status === 'parcial' ? ' (pouco)' : ''));
+    const expiring = s.expiringUsed.length
+      ? `<span class="pill urgente">Aproveita: ${esc([...new Set(s.expiringUsed.map((l) => l.name))].join(', '))}</span>` : '';
+    return `<button class="card recipe-card" data-action="open-recipe" data-id="${esc(r.id)}">
+      <div class="top"><h3>${esc(r.name)}</h3>${status}</div>
+      <div class="info"><span class="pill loc">${esc(r.category || 'Minhas receitas')}</span>
+        ${r.time ? `<span class="pill loc">${r.time} min</span>` : ''}${r.servings ? `<span class="pill loc">${r.servings} porç.</span>` : ''}${expiring}</div>
+      <div class="progress" aria-hidden="true"><span style="width:${Math.round(s.ratio * 100)}%"></span></div>
+      ${lackingNames.length ? `<p class="lacking">Falta: ${esc(lackingNames.join(', '))}</p>` : `<p class="lacking">Você tem todos os ingredientes.</p>`}
+    </button>`;
+  }
+
+  function renderRecipes() {
+    const f = ui.recipes;
+    const all = C.suggestRecipes(allRecipes(), state.items, state.settings, today());
+    const q = C.normalize(f.q);
+    const cats = [...new Set(allRecipes().map((r) => r.category || 'Minhas receitas'))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const byQuery = all.filter(
+      (s) =>
+        (f.category === 'todas' || (s.recipe.category || 'Minhas receitas') === f.category) &&
+        (!q || C.normalize(s.recipe.name).includes(q) || s.recipe.ingredients.some((i) => C.normalize(i.name).includes(q))),
+    );
+    const n = {
+      pode: byQuery.filter((s) => s.category === 'pode').length,
+      quase: byQuery.filter((s) => s.category === 'quase').length,
+      vencendo: byQuery.filter((s) => s.expiringUsed.length && s.category !== 'outras').length,
+      todas: byQuery.length,
+    };
+    const list = byQuery.filter((s) =>
+      f.filter === 'todas' ? true : f.filter === 'vencendo' ? s.expiringUsed.length && s.category !== 'outras' : s.category === f.filter,
+    );
+    const chip = (k, label) => `<button class="chip" data-action="recipe-filter" data-filter="${k}" aria-pressed="${f.filter === k}">${label} (${n[k]})</button>`;
+    return `<div class="section-head"><h2>Receitas</h2>
+        <button class="btn primary" data-action="new-recipe">+ Nova receita</button></div>
+      <div class="chips">${chip('pode', 'Posso fazer agora')}${chip('quase', 'Falta pouco')}${chip('vencendo', 'Aproveitar o que vence')}${chip('todas', 'Todas')}</div>
+      <div class="toolbar">
+        <input type="search" id="recipe-q" placeholder="Buscar receita ou ingrediente…" value="${esc(f.q)}" aria-label="Buscar receita" />
+        <select id="recipe-cat" aria-label="Categoria"><option value="todas">Todas as categorias</option>
+          ${cats.map((c) => `<option ${c === f.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      </div>
+      ${list.length ? `<div class="recipes">${list.map(recipeCard).join('')}</div>`
+        : `<div class="empty">${f.filter === 'pode' ? 'Nenhuma receita completa com o estoque atual. Veja “Falta pouco”.' : 'Nenhuma receita encontrada.'}</div>`}`;
+  }
+
+  // Compras ---------------------------------------------------------------------
+  function renderShopping() {
+    const pending = state.shopping.filter((s) => !s.done);
+    const done = state.shopping.filter((s) => s.done);
+    const row = (s) => `<div class="row ${s.done ? 'done' : ''}">
+        <input type="checkbox" data-action="toggle-shop" data-id="${s.id}" ${s.done ? 'checked' : ''} aria-label="Comprado: ${esc(s.name)}" />
+        <div class="main"><div class="name">${esc(s.name)}</div>${s.qty ? `<div class="meta muted small">${esc(C.formatQty(s.qty, s.unit))}</div>` : ''}</div>
+        <div class="row-actions">
+          <button class="btn sm" data-action="shop-to-stock" data-id="${s.id}" title="Cadastrar no estoque">→ Estoque</button>
+          <button class="btn sm ghost danger" data-action="del-shop" data-id="${s.id}" aria-label="Remover ${esc(s.name)}">×</button>
+        </div></div>`;
+    return `<div class="section-head"><h2>Lista de compras</h2>
+        <div class="actions">${pending.length ? `<button class="btn" data-action="copy-shop">Copiar lista</button>` : ''}
+        ${done.length ? `<button class="btn" data-action="clear-shop">Limpar comprados</button>` : ''}</div></div>
+      <form class="toolbar" id="shop-form">
+        <input type="text" id="shop-input" placeholder="Ex.: 2 kg de arroz" aria-label="Novo item da lista" list="ing-names" autocomplete="off" />
+        <button class="btn primary" type="submit">Adicionar</button>
+      </form>
+      <datalist id="ing-names">${ingredientNameSuggestions().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      ${state.shopping.length ? `<div class="list">${pending.map(row).join('')}</div>
+        ${done.length ? `<div class="group-title">Comprados</div><div class="list">${done.map(row).join('')}</div>` : ''}`
+        : `<div class="empty">Lista vazia. Itens que acabam ao cozinhar e ingredientes que faltam nas receitas podem ser enviados para cá.</div>`}`;
+  }
+
+  // Mais ------------------------------------------------------------------------
+  function renderMore() {
+    const hist = state.history.slice(0, 40);
+    const icon = { receita: '♨', entrada: '+', baixa: '−', descarte: '🗑', ajuste: '✎' };
+    return `<div class="stack-lg">
+      <section class="card stack">
+        <h2>Preferências</h2>
+        <form id="settings-form" class="stack">
+          <label>Itens básicos que você sempre tem (não precisam estar no estoque)
+            <input name="basics" value="${esc(state.settings.basics.join(', '))}" />
+            <span class="muted small">Separe por vírgula. Ex.: Sal, Água, Pimenta-do-reino, Óleo</span></label>
+          <label>Considerar “vencendo” itens com até quantos dias?
+            <input name="soonDays" type="number" min="1" max="30" value="${state.settings.soonDays}" /></label>
+          <div><button class="btn primary" type="submit">Salvar preferências</button></div>
+        </form>
+      </section>
+
+      <section class="card stack">
+        <h2>Backup dos dados</h2>
+        <p class="muted small">Os dados ficam salvos neste navegador. Exporte um backup para guardar ou levar para outro aparelho.</p>
+        <div class="actions">
+          <button class="btn" data-action="export">Exportar backup</button>
+          <label class="btn" style="display:inline-flex">Importar backup<input type="file" id="import-file" accept="application/json,.json" hidden /></label>
+          <button class="btn" data-action="export-csv">Exportar estoque (planilha)</button>
+        </div>
+        ${state.hiddenRecipes.length ? `<div><button class="btn sm" data-action="restore-recipes">Mostrar ${state.hiddenRecipes.length} receita(s) padrão ocultada(s)</button></div>` : ''}
+        <div class="actions"><button class="btn ghost" data-action="load-sample">Carregar dados de exemplo</button>
+          <button class="btn danger" data-action="reset">Apagar tudo</button></div>
+      </section>
+
+      <section class="card stack">
+        <h2>Histórico</h2>
+        ${hist.length ? `<div class="list">${hist.map((h) => `<div class="row"><span aria-hidden="true">${icon[h.type] || '•'}</span>
+          <div class="main"><div>${esc(h.text)}</div><div class="muted small">${new Date(h.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div></div></div>`).join('')}</div>`
+          : `<p class="muted">Nenhuma movimentação ainda.</p>`}
+      </section>
+    </div>`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Formulários e diálogos
+  // ---------------------------------------------------------------------------
+  function openItemForm(item, prefill = {}, onSaved) {
+    const it = item || { name: '', quantity: 1, unit: 'un', location: 'despensa', expiry: '', ...prefill };
+    openModal(
+      `${modalHead(item ? 'Editar item' : 'Novo item')}
+      <form id="item-form">
+        <div class="modal-content">
+          <label>Nome<input name="name" required list="ing-names" autocomplete="off" value="${esc(it.name)}" placeholder="Ex.: Leite integral" /></label>
+          <datalist id="ing-names">${ingredientNameSuggestions().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+          <div class="grid-2">
+            <label>Quantidade<input name="quantity" type="number" step="any" min="0" required value="${it.quantity}" inputmode="decimal" /></label>
+            <label>Unidade<select name="unit">${unitOptions(it.unit, C.STOCK_UNITS.includes(it.unit) ? C.STOCK_UNITS : C.STOCK_UNITS.concat(it.unit))}</select></label>
+          </div>
+          <div class="grid-2">
+            <label>Onde fica<select name="location">${locationOptions(it.location)}</select></label>
+            <label>Validade<input name="expiry" type="date" value="${esc(it.expiry || '')}" /></label>
+          </div>
+        </div>
+        <div class="modal-foot">
+          ${item ? `<button type="button" class="btn danger" data-action="delete-item" data-id="${item.id}" style="margin-right:auto">Excluir</button>` : ''}
+          ${!item ? `<button type="submit" class="btn" name="again" value="1">Salvar e adicionar outro</button>` : ''}
+          <button type="submit" class="btn primary">Salvar</button>
+        </div>
+      </form>`,
+      (el) => {
+        const form = $('#item-form', el);
+        if (!item) form.name.focus();
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const again = e.submitter && e.submitter.name === 'again';
+          const data = {
+            name: form.name.value.trim(),
+            quantity: parseFloat(String(form.quantity.value).replace(',', '.')) || 0,
+            unit: form.unit.value,
+            location: form.location.value,
+            expiry: form.expiry.value,
+          };
+          if (!data.name) return;
+          if (item) {
+            Object.assign(state.items.find((i) => i.id === item.id), data);
+            addHistory('ajuste', `Editou ${data.name}: ${C.formatQty(data.quantity, data.unit)}`);
+          } else {
+            addItem(data);
+            addHistory('entrada', `Entrada: ${C.formatQty(data.quantity, data.unit)} de ${data.name}`);
+          }
+          if (onSaved) onSaved();
+          save();
+          render();
+          toast(item ? 'Item atualizado' : `${data.name} adicionado`);
+          if (again) {
+            openItemForm(null, { location: data.location });
+          } else closeModal();
+        });
+      },
+    );
+  }
+
+  // "2 kg arroz 15/12/2026" → item
+  function parseStockLine(line, t) {
+    let text = line.trim();
+    if (!text) return null;
+    let expiry = '';
+    const dm = text.match(/(?:\s|^|-|vence|val\.?|validade:?)\s*(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?\s*$/i);
+    if (dm) {
+      const day = +dm[1];
+      const month = +dm[2];
+      let year = dm[3] ? +dm[3] : +t.slice(0, 4);
+      if (year < 100) year += 2000;
+      let iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (!dm[3] && C.daysUntil(iso, t) < -60) iso = `${year + 1}${iso.slice(4)}`;
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        expiry = iso;
+        text = text.slice(0, dm.index).replace(/[\s,;-]+(vence|val\.?|validade:?)?\s*$/i, '').trim();
+      }
+    }
+    const p = C.parseIngredientLine(text);
+    if (!p) return null;
+    return { name: p.name, quantity: p.qty || 1, unit: p.unit, expiry };
+  }
+
+  function openBulkAdd() {
+    openModal(
+      `${modalHead('Adicionar vários itens', 'Um item por linha: quantidade, unidade, nome e (opcional) validade.')}
+      <form id="bulk-form">
+        <div class="modal-content">
+          <label>Itens<textarea name="lines" rows="9" placeholder="2 kg de arroz\n1 dúzia de ovos 15/12\n3 l de leite 10/12/2026\n500 g de carne moída 05/12\n4 tomates\n1 pacote de macarrão"></textarea></label>
+          <label>Onde ficam<select name="location">${locationOptions('despensa')}</select></label>
+          <div id="bulk-preview" class="muted small"></div>
+        </div>
+        <div class="modal-foot"><button type="button" class="btn" data-action="close-modal">Cancelar</button>
+          <button type="submit" class="btn primary">Adicionar</button></div>
+      </form>`,
+      (el) => {
+        const form = $('#bulk-form', el);
+        const t = today();
+        const parsed = () => form.lines.value.split('\n').map((l) => parseStockLine(l, t)).filter(Boolean);
+        const preview = () => {
+          const list = parsed();
+          $('#bulk-preview', el).innerHTML = list.length
+            ? `<strong>${list.length} item(ns):</strong> ` +
+              list.map((p) => esc(`${C.formatQty(p.quantity, p.unit)} ${p.name}${p.expiry ? ' (vence ' + formatDate(p.expiry) + ')' : ''}`)).join(' · ')
+            : '';
+        };
+        form.lines.addEventListener('input', preview);
+        form.lines.focus();
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const list = parsed();
+          if (!list.length) return toast('Escreva pelo menos um item.');
+          list.forEach((p) => addItem({ ...p, location: form.location.value }));
+          addHistory('entrada', `Entrada de ${list.length} itens: ${list.map((p) => p.name).join(', ')}`);
+          save();
+          closeModal();
+          render();
+          toast(`${list.length} item(ns) adicionados`);
+        });
+      },
+    );
+  }
+
+  function openConsume(id) {
+    const item = state.items.find((i) => i.id === id);
+    if (!item) return;
+    const step = ['un', 'duzia', 'pacote', 'lata', 'caixa', 'maco', 'cabeca', 'fatia'].includes(item.unit) ? 1 : 'any';
+    const def = step === 1 ? Math.min(1, item.quantity) : item.quantity;
+    openModal(
+      `${modalHead('Dar baixa', `${esc(item.name)} — você tem ${esc(C.formatQty(item.quantity, item.unit))}`)}
+      <form id="consume-form">
+        <div class="modal-content">
+          <div class="grid-2">
+            <label>Quantidade usada (${esc(C.UNITS[item.unit].label)})<input name="amount" type="number" min="0" step="any" max="${item.quantity}" value="${def}" inputmode="decimal" /></label>
+            <label>Motivo<select name="reason"><option value="baixa">Usei / consumi</option><option value="descarte">Estragou / descartei</option></select></label>
+          </div>
+          <label class="check"><input type="checkbox" name="shop" /> Adicionar à lista de compras</label>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn" data-action="consume-all" data-id="${item.id}">Acabou (zerar)</button>
+          <button type="submit" class="btn primary">Dar baixa</button>
+        </div>
+      </form>`,
+      (el) => {
+        const form = $('#consume-form', el);
+        form.amount.select();
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const amount = Math.min(parseFloat(String(form.amount.value).replace(',', '.')) || 0, item.quantity);
+          applyConsume(item, amount, form.reason.value, form.shop.checked);
+        });
+      },
+    );
+  }
+
+  function applyConsume(item, amount, reason, toShop) {
+    if (amount <= 0) return closeModal();
+    item.quantity = C.round(item.quantity - amount);
+    const emptied = item.quantity <= 1e-6;
+    if (emptied) state.items = state.items.filter((i) => i.id !== item.id);
+    const verb = reason === 'descarte' ? 'Descartou' : 'Usou';
+    addHistory(reason, `${verb} ${C.formatQty(amount, item.unit)} de ${item.name}`);
+    if (toShop) addToShopping(item.name);
+    save();
+    closeModal();
+    render();
+    toast(emptied ? `${item.name} acabou e saiu do estoque` : `Baixa registrada: ${item.name}`);
+  }
+
+  function openRecipe(id) {
+    const r = findRecipe(id);
+    if (!r) return;
+    const a = C.analyzeRecipe(r, state.items, state.settings, today());
+    const icon = { ok: '✓', parcial: '!', faltando: '✗', opcional: '○', basico: '•' };
+    const label = { ok: '', parcial: 'quantidade insuficiente', faltando: 'não tem', opcional: 'opcional — não tem', basico: 'item básico' };
+    const items = a.rows
+      .map((row) => {
+        const have = row.groups && row.groups.length
+          ? row.groups.map((g) => g.lots.map((l) => `${C.formatQty(l.quantity, l.unit)} de ${l.name}`).join(', ')).join('; ')
+          : '';
+        const detail = [label[row.status], row.ing.optional && row.status !== 'opcional' ? 'opcional' : '', have ? `tem ${have}` : '']
+          .filter(Boolean).join(' · ');
+        return `<li><span class="st st-${row.status}" aria-label="${row.status}">${icon[row.status]}</span>
+          <div><div>${esc(C.ingredientToLine(row.ing).replace(/ \(opcional\)$/, ''))}</div>${detail ? `<div class="muted small">${esc(detail)}</div>` : ''}</div></li>`;
+      })
+      .join('');
+    const lacking = a.missing.concat(a.partial);
+    openModal(
+      `${modalHead(r.name, [r.category, r.time ? r.time + ' min' : '', r.servings ? r.servings + ' porções' : ''].filter(Boolean).map(esc).join(' · '))}
+      <div class="modal-content">
+        <section class="stack"><h3>Ingredientes</h3><ul class="ing-list">${items}</ul></section>
+        ${r.steps ? `<section class="stack"><h3>Modo de preparo</h3><p class="steps">${esc(r.steps)}</p></section>` : ''}
+      </div>
+      <div class="modal-foot">
+        ${r.builtin
+          ? `<button class="btn ghost" data-action="hide-recipe" data-id="${esc(r.id)}" style="margin-right:auto">Ocultar</button>
+             <button class="btn" data-action="copy-recipe" data-id="${esc(r.id)}">Copiar e editar</button>`
+          : `<button class="btn ghost danger" data-action="delete-recipe" data-id="${esc(r.id)}" style="margin-right:auto">Excluir</button>
+             <button class="btn" data-action="edit-recipe" data-id="${esc(r.id)}">Editar</button>`}
+        ${lacking.length ? `<button class="btn" data-action="recipe-to-shop" data-id="${esc(r.id)}">Faltantes → compras</button>` : ''}
+        <button class="btn primary" data-action="cook" data-id="${esc(r.id)}">Fiz esta receita</button>
+      </div>`,
+    );
+  }
+
+  // Preparar receita: mostra o que será descontado e permite ajustar.
+  function openCook(id) {
+    const r = findRecipe(id);
+    if (!r) return;
+    const t = today();
+    const servings = r.servings || 1;
+    const allKeys = [...new Map(C.usableItems(state.items, t).sort(C.fefo).map((i) => [C.itemKey(i.name), i.name])).entries()];
+
+    openModal(
+      `${modalHead('Dar baixa: ' + r.name, 'Confira o que será descontado do estoque. Você pode ajustar as quantidades.')}
+      <form id="cook-form">
+        <div class="modal-content">
+          <label style="max-width:200px">Porções feitas<input name="portions" type="number" min="0.25" step="any" value="${servings}" /></label>
+          <div id="cook-rows"></div>
+          <label class="check"><input type="checkbox" name="shop" checked /> Colocar na lista de compras o que acabar</label>
+        </div>
+        <div class="modal-foot"><button type="button" class="btn" data-action="close-modal">Cancelar</button>
+          <button type="submit" class="btn primary">Confirmar e dar baixa</button></div>
+      </form>`,
+      (el) => {
+        const form = $('#cook-form', el);
+        let plan = [];
+        const mult = () => (parseFloat(String(form.portions.value).replace(',', '.')) || servings) / servings;
+
+        function rowHtml(p, idx) {
+          const matchKeys = new Set(p.options.map((o) => o.key));
+          const others = allKeys.filter(([k]) => !matchKeys.has(k));
+          const opts =
+            p.options.map((o) => `<option value="${esc(o.key)}" ${o.key === p.key ? 'selected' : ''}>${esc(o.name)}</option>`).join('') +
+            `<option value="" ${!p.key ? 'selected' : ''}>Não descontar</option>` +
+            (others.length ? `<optgroup label="Outro item do estoque">${others.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</optgroup>` : '');
+          let note = '';
+          if (!p.options.length && p.status !== 'basico') note = p.ing.optional ? 'Opcional — não está no estoque.' : 'Não encontrado no estoque.';
+          else if (p.key && p.manual && p.needed) note = 'Não consegui converter a unidade. Informe quanto usou.';
+          else if (p.key && p.approx) note = 'Conversão aproximada — ajuste se precisar.';
+          return `<div class="cook-row" data-idx="${idx}">
+            <div><strong>${esc(p.ing.name)}</strong> <span class="muted small">— receita pede ${esc(C.formatQty(p.needed, p.ing.unit))}</span></div>
+            <div class="line">
+              <select data-role="key" aria-label="Item do estoque para ${esc(p.ing.name)}">${opts}</select>
+              <input data-role="amount" type="number" min="0" step="any" inputmode="decimal" aria-label="Quantidade" value="${p.key && p.amount != null ? p.amount : ''}" ${p.key ? '' : 'disabled'} />
+              <span class="unit muted small">${p.key ? esc(C.UNITS[p.unit] ? C.UNITS[p.unit].label : p.unit) : ''}</span>
+            </div>
+            ${note ? `<div class="note">${esc(note)}</div>` : ''}
+          </div>`;
+        }
+
+        function draw() {
+          plan = C.planDeduction(r, state.items, state.settings, t, mult());
+          $('#cook-rows', el).innerHTML = plan.length ? plan.map(rowHtml).join('') : '<p class="muted">Esta receita só usa itens básicos.</p>';
+        }
+
+        form.portions.addEventListener('input', draw);
+        $('#cook-rows', el).addEventListener('change', (e) => {
+          if (e.target.dataset.role !== 'key') return;
+          const idx = +e.target.closest('.cook-row').dataset.idx;
+          const p = plan[idx];
+          p.key = e.target.value || null;
+          if (p.key) {
+            const s = C.suggestAmount(p.ing, mult(), p.key, state.items, t);
+            Object.assign(p, s || { amount: null, unit: null, manual: true, approx: false });
+          }
+          if (p.key && !p.options.some((o) => o.key === p.key)) {
+            p.options.push({ key: p.key, name: (allKeys.find(([k]) => k === p.key) || [])[1] });
+          }
+          e.target.closest('.cook-row').outerHTML = rowHtml(p, idx);
+        });
+        draw();
+
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const lines = [];
+          const emptiedNames = [];
+          $$('.cook-row', el).forEach((rowEl) => {
+            const p = plan[+rowEl.dataset.idx];
+            const key = $('[data-role="key"]', rowEl).value;
+            const amount = parseFloat(String($('[data-role="amount"]', rowEl).value).replace(',', '.'));
+            if (!key || !(amount > 0) || !p.unit) return;
+            const res = C.deductFromStock(state.items, key, amount, p.unit, t);
+            state.items = res.items;
+            if (res.deducted > 0) lines.push(`${C.formatQty(res.deducted, p.unit)} de ${p.ing.name}`);
+            res.emptied.forEach((l) => emptiedNames.push(l.name));
+          });
+          const stillHas = (name) => state.items.some((i) => C.itemKey(i.name) === C.itemKey(name));
+          const finished = [...new Set(emptiedNames)].filter((n) => !stillHas(n));
+          if (form.shop.checked) finished.forEach((n) => addToShopping(n));
+          const portions = form.portions.value;
+          addHistory('receita', `Preparou ${r.name} (${portions} porç.)${lines.length ? ': ' + lines.join(', ') : ''}`);
+          save();
+          closeModal();
+          render();
+          toast(finished.length ? `Baixa feita. Acabou: ${finished.join(', ')}` : `Bom apetite! Baixa de ${lines.length} ingrediente(s) feita.`);
+        });
+      },
+    );
+  }
+
+  function openRecipeForm(recipe, isCopy = false) {
+    const r = recipe || { name: '', category: '', time: '', servings: 4, ingredients: [], steps: '' };
+    const editing = recipe && !isCopy;
+    const cats = [...new Set(allRecipes().map((x) => x.category).filter(Boolean))];
+    openModal(
+      `${modalHead(editing ? 'Editar receita' : 'Nova receita')}
+      <form id="recipe-form">
+        <div class="modal-content">
+          <label>Nome<input name="name" required value="${esc(isCopy ? r.name + ' (minha versão)' : r.name)}" /></label>
+          <div class="grid-3">
+            <label>Categoria<input name="category" list="cat-list" value="${esc(r.category || '')}" placeholder="Ex.: Doce" /></label>
+            <label>Tempo (min)<input name="time" type="number" min="0" value="${r.time || ''}" /></label>
+            <label>Porções<input name="servings" type="number" min="1" value="${r.servings || 1}" /></label>
+          </div>
+          <datalist id="cat-list">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+          <label>Ingredientes — um por linha
+            <textarea name="ingredients" rows="8" required placeholder="2 xícaras de farinha de trigo\n3 ovos\n200 ml de leite\n1 colher de sopa de fermento\nSal a gosto\nQueijo ralado (opcional)">${esc(r.ingredients.map(C.ingredientToLine).join('\n'))}</textarea>
+            <span class="muted small">Use “ou” para alternativas (manteiga ou margarina) e “(opcional)” para o que não é obrigatório.</span></label>
+          <div id="ing-preview" class="muted small"></div>
+          <label>Modo de preparo<textarea name="steps" rows="5">${esc(r.steps || '')}</textarea></label>
+        </div>
+        <div class="modal-foot"><button type="button" class="btn" data-action="close-modal">Cancelar</button>
+          <button type="submit" class="btn primary">Salvar receita</button></div>
+      </form>`,
+      (el) => {
+        const form = $('#recipe-form', el);
+        const parse = () => form.ingredients.value.split('\n').map(C.parseIngredientLine).filter(Boolean);
+        const preview = () => {
+          const list = parse();
+          $('#ing-preview', el).textContent = list.length ? 'Entendi: ' + list.map((i) => `${i.name} (${C.formatQty(i.qty, i.unit)}${i.optional ? ', opcional' : ''})`).join(' · ') : '';
+        };
+        form.ingredients.addEventListener('input', preview);
+        preview();
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const ingredients = parse();
+          if (!ingredients.length) return toast('Adicione pelo menos um ingrediente.');
+          const data = {
+            name: form.name.value.trim(),
+            category: form.category.value.trim() || 'Minhas receitas',
+            time: parseInt(form.time.value, 10) || 0,
+            servings: parseFloat(form.servings.value) || 1,
+            ingredients,
+            steps: form.steps.value.trim(),
+          };
+          let id;
+          if (editing) {
+            Object.assign(state.customRecipes.find((x) => x.id === recipe.id), data);
+            id = recipe.id;
+          } else {
+            id = 'minha-' + uid();
+            state.customRecipes.push({ id, ...data });
+          }
+          save();
+          render();
+          toast('Receita salva');
+          openRecipe(id);
+        });
+      },
+    );
+  }
+
+  function confirmDialog(title, text, confirmLabel, onConfirm) {
+    openModal(
+      `${modalHead(title)}<div class="modal-content"><p>${text}</p></div>
+      <div class="modal-foot"><button class="btn" data-action="close-modal">Cancelar</button>
+      <button class="btn danger solid" id="confirm-btn">${esc(confirmLabel)}</button></div>`,
+      (el) => $('#confirm-btn', el).addEventListener('click', () => { onConfirm(); }),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Backup e exemplo
+  // ---------------------------------------------------------------------------
+  function download(filename, content, type) {
+    const blob = new Blob([content], { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  function exportCsv() {
+    const head = ['Item', 'Quantidade', 'Unidade', 'Local', 'Validade'];
+    const rows = state.items.slice().sort(C.fefo).map((i) => [i.name, String(i.quantity).replace('.', ','), C.UNITS[i.unit].label, C.LOCATIONS[i.location] || '', formatDate(i.expiry)]);
+    const csv = [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
+    download(`estoque-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
+  }
+
+  function sampleItems() {
+    const t = today();
+    const d = (n) => {
+      const x = new Date(t + 'T12:00:00');
+      x.setDate(x.getDate() + n);
+      return C.todayISO(x);
+    };
+    return [
+      ['Ovos', 12, 'un', 'geladeira', d(14)], ['Leite integral', 2, 'l', 'geladeira', d(5)], ['Manteiga', 200, 'g', 'geladeira', d(40)],
+      ['Queijo mussarela', 300, 'g', 'geladeira', d(2)], ['Presunto', 200, 'g', 'geladeira', d(3)], ['Tomate', 6, 'un', 'geladeira', d(4)],
+      ['Cenoura', 1, 'kg', 'geladeira', d(10)], ['Cebola', 5, 'un', 'despensa', d(20)], ['Alho', 2, 'cabeca', 'despensa', d(30)],
+      ['Batata', 2, 'kg', 'despensa', d(12)], ['Banana', 6, 'un', 'despensa', d(1)], ['Creme de leite', 2, 'caixa', 'despensa', d(90)],
+      ['Leite condensado', 1, 'lata', 'despensa', d(200)], ['Arroz', 5, 'kg', 'despensa', d(300)], ['Feijão carioca', 1, 'kg', 'despensa', d(250)],
+      ['Macarrão espaguete', 500, 'g', 'despensa', d(400)], ['Farinha de trigo', 1, 'kg', 'despensa', d(120)], ['Açúcar', 1, 'kg', 'despensa', ''],
+      ['Óleo de soja', 900, 'ml', 'despensa', d(180)], ['Fermento em pó', 100, 'g', 'despensa', d(150)], ['Achocolatado', 400, 'g', 'despensa', d(160)],
+      ['Peito de frango', 1, 'kg', 'freezer', d(60)], ['Carne moída', 500, 'g', 'freezer', d(45)], ['Pão de forma', 1, 'pacote', 'despensa', d(-1)],
+      ['Iogurte natural', 1, 'un', 'geladeira', d(-3)], ['Aveia em flocos', 250, 'g', 'despensa', d(100)],
+    ].map(([name, quantity, unit, location, expiry]) => ({ id: uid(), addedAt: nowISO(), name, quantity, unit, location, expiry }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Eventos
+  // ---------------------------------------------------------------------------
+  const actions = {
+    'close-modal': closeModal,
+    goto: (el) => goTo(el.dataset.tab),
+    'new-item': () => openItemForm(null),
+    'bulk-add': openBulkAdd,
+    'edit-item': (el) => openItemForm(state.items.find((i) => i.id === el.dataset.id)),
+    'delete-item': (el) => {
+      const item = state.items.find((i) => i.id === el.dataset.id);
+      state.items = state.items.filter((i) => i.id !== el.dataset.id);
+      addHistory('ajuste', `Excluiu ${item.name}`);
+      save(); closeModal(); render(); toast('Item excluído');
+    },
+    consume: (el) => openConsume(el.dataset.id),
+    'consume-all': (el) => {
+      const item = state.items.find((i) => i.id === el.dataset.id);
+      const form = $('#consume-form');
+      applyConsume(item, item.quantity, form.reason.value, form.shop.checked);
+    },
+    discard: (el) => {
+      const item = state.items.find((i) => i.id === el.dataset.id);
+      state.items = state.items.filter((i) => i.id !== item.id);
+      addHistory('descarte', `Descartou ${C.formatQty(item.quantity, item.unit)} de ${item.name} (vencido)`);
+      save(); render(); toast(`${item.name} descartado`);
+    },
+    'discard-expired': () => {
+      const t = today();
+      const expired = state.items.filter((i) => C.isExpired(i, t));
+      confirmDialog('Descartar vencidos', `Remover ${expired.length} item(ns) vencido(s) do estoque?`, 'Descartar', () => {
+        state.items = state.items.filter((i) => !C.isExpired(i, t));
+        addHistory('descarte', `Descartou vencidos: ${expired.map((i) => i.name).join(', ')}`);
+        save(); closeModal(); render();
+      });
+    },
+    'stock-loc': (el) => { ui.stock.loc = el.dataset.loc; render(); },
+    'recipe-filter': (el) => { ui.recipes.filter = el.dataset.filter; render(); },
+    'open-recipe': (el) => openRecipe(el.dataset.id),
+    cook: (el) => openCook(el.dataset.id),
+    'new-recipe': () => openRecipeForm(null),
+    'edit-recipe': (el) => openRecipeForm(findRecipe(el.dataset.id)),
+    'copy-recipe': (el) => openRecipeForm(findRecipe(el.dataset.id), true),
+    'delete-recipe': (el) => {
+      const r = findRecipe(el.dataset.id);
+      confirmDialog('Excluir receita', `Excluir “${esc(r.name)}”?`, 'Excluir', () => {
+        state.customRecipes = state.customRecipes.filter((x) => x.id !== r.id);
+        save(); closeModal(); render(); toast('Receita excluída');
+      });
+    },
+    'hide-recipe': (el) => {
+      state.hiddenRecipes.push(el.dataset.id);
+      save(); closeModal(); render(); toast('Receita ocultada (pode ser reexibida em “Mais”)');
+    },
+    'restore-recipes': () => { state.hiddenRecipes = []; save(); render(); toast('Receitas padrão reexibidas'); },
+    'recipe-to-shop': (el) => {
+      const a = C.analyzeRecipe(findRecipe(el.dataset.id), state.items, state.settings, today());
+      const added = a.missing.concat(a.partial).filter((row) => addToShopping(row.ing.name.split(/\s+ou\s+/i)[0], row.status === 'faltando' ? row.needed : 0, row.ing.unit));
+      save(); render();
+      toast(added.length ? `${added.length} item(ns) na lista de compras` : 'Esses itens já estão na lista');
+    },
+    'toggle-shop': (el) => {
+      const s = state.shopping.find((x) => x.id === el.dataset.id);
+      s.done = el.checked;
+      save(); render();
+    },
+    'del-shop': (el) => { state.shopping = state.shopping.filter((x) => x.id !== el.dataset.id); save(); render(); },
+    'clear-shop': () => { state.shopping = state.shopping.filter((x) => !x.done); save(); render(); },
+    'shop-to-stock': (el) => {
+      const s = state.shopping.find((x) => x.id === el.dataset.id);
+      const unit = C.STOCK_UNITS.includes(s.unit) ? s.unit : 'un';
+      openItemForm(null, { name: s.name, quantity: s.qty && unit === s.unit ? s.qty : 1, unit }, () => {
+        state.shopping = state.shopping.filter((x) => x.id !== s.id);
+      });
+    },
+    'copy-shop': async () => {
+      const text = 'Lista de compras:\n' + state.shopping.filter((s) => !s.done).map((s) => `- ${s.qty ? C.formatQty(s.qty, s.unit) + ' ' : ''}${s.name}`).join('\n');
+      try {
+        if (navigator.share) await navigator.share({ text });
+        else { await navigator.clipboard.writeText(text); toast('Lista copiada'); }
+      } catch (e) { /* compartilhamento cancelado */ }
+    },
+    export: () => download(`despensa-backup-${today()}.json`, JSON.stringify(state, null, 2), 'application/json'),
+    'export-csv': exportCsv,
+    'load-sample': () => {
+      const go = () => {
+        state.items = state.items.concat(sampleItems());
+        addHistory('entrada', 'Carregou dados de exemplo');
+        save(); closeModal(); goTo('inicio'); toast('Dados de exemplo carregados');
+      };
+      if (state.items.length) confirmDialog('Dados de exemplo', 'Adicionar itens de exemplo ao seu estoque atual?', 'Adicionar', go);
+      else go();
+    },
+    reset: () => confirmDialog('Apagar tudo', 'Isso apaga estoque, receitas próprias, lista de compras e histórico deste navegador. Recomendo exportar um backup antes.', 'Apagar tudo', () => {
+      state = emptyState();
+      save(); closeModal(); goTo('inicio'); toast('Dados apagados');
+    }),
+  };
+
+  document.addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-tab].tab');
+    if (tab) return goTo(tab.dataset.tab);
+    const el = e.target.closest('[data-action]');
+    if (!el || !actions[el.dataset.action]) return;
+    if (el.type === 'checkbox') return actions[el.dataset.action](el);
+    e.preventDefault();
+    actions[el.dataset.action](el);
+  });
+
+  // Campos que re-renderizam a lista mantendo o foco.
+  function rerenderKeepingFocus(id) {
+    const el = document.getElementById(id);
+    const pos = el.selectionStart;
+    render();
+    const again = document.getElementById(id);
+    again.focus();
+    try { again.setSelectionRange(pos, pos); } catch (e) { /* select */ }
+  }
+
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'stock-q') { ui.stock.q = e.target.value; rerenderKeepingFocus('stock-q'); }
+    if (e.target.id === 'recipe-q') { ui.recipes.q = e.target.value; rerenderKeepingFocus('recipe-q'); }
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'stock-sort') { ui.stock.sort = e.target.value; render(); }
+    if (e.target.id === 'recipe-cat') { ui.recipes.category = e.target.value; render(); }
+    if (e.target.id === 'import-file') {
+      const file = e.target.files[0];
+      if (!file) return;
+      file.text().then((txt) => {
+        try {
+          const data = JSON.parse(txt);
+          if (!Array.isArray(data.items)) throw new Error('formato');
+          state = { ...emptyState(), ...data, settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } };
+          save(); render(); toast('Backup importado');
+        } catch (err) {
+          toast('Arquivo inválido. Use um backup exportado por este app.');
+        }
+      });
+    }
+  });
+
+  document.addEventListener('submit', (e) => {
+    if (e.target.id === 'shop-form') {
+      e.preventDefault();
+      const input = $('#shop-input');
+      const p = C.parseIngredientLine(input.value);
+      if (!p) return;
+      if (!addToShopping(p.name, p.qty, p.unit)) toast('Esse item já está na lista');
+      save(); render();
+      $('#shop-input').focus();
+    }
+    if (e.target.id === 'settings-form') {
+      e.preventDefault();
+      const f = e.target;
+      state.settings.basics = f.basics.value.split(',').map((s) => s.trim()).filter(Boolean);
+      state.settings.soonDays = Math.max(1, parseInt(f.soonDays.value, 10) || 3);
+      save(); render(); toast('Preferências salvas');
+    }
+  });
+
+  window.addEventListener('hashchange', () => { ui.tab = location.hash.slice(1); render(); });
+  window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) { state = loadState(); render(); } });
+
+  render();
+})();

@@ -1,0 +1,72 @@
+# Minha Despensa — controle de estoque da casa
+
+Aplicativo web para gerenciar o que tem na **despensa, geladeira e freezer**: validade dos itens,
+baixa automática no estoque quando você cozinha e **sugestões de receitas com o que já existe em casa**.
+
+Funciona no navegador do celular ou do computador, sem instalar nada e sem servidor.
+Os dados ficam salvos no próprio navegador.
+
+## Como usar
+
+1. Abra o `index.html` no navegador (dois cliques no arquivo já funcionam).
+2. Cadastre seus itens:
+   - **+ Item**: nome, quantidade, unidade, local (geladeira/despensa/freezer) e validade.
+   - **Adicionar vários**: cole uma lista, um item por linha, com validade opcional no final:
+     ```
+     2 kg de arroz
+     1 dúzia de ovos 15/12
+     3 l de leite 10/12/2026
+     500 g de carne moída 05/12
+     ```
+3. Veja em **Receitas** o que dá para fazer:
+   - **Posso fazer agora**: você tem todos os ingredientes, na quantidade certa.
+   - **Falta pouco**: falta só 1 ou 2 itens (dá para mandar para a lista de compras).
+   - **Aproveitar o que vence**: receitas que usam itens que estão perto de vencer.
+4. Cozinhou? Abra a receita e toque em **Fiz esta receita**. O app mostra o que vai sair do
+   estoque (convertendo xícaras e colheres para g, kg, ml ou L), você ajusta se quiser e confirma.
+   A baixa usa primeiro o lote que vence antes. O que acabar pode ir direto para a lista de compras.
+5. Usou ou jogou fora algo fora de uma receita? Use **Usar** no item para dar baixa manual.
+
+### Outras funções
+
+- **Início**: resumo com itens vencidos, o que vence em 7 dias e sugestões para hoje.
+- **Compras**: lista de compras; “→ Estoque” cadastra o item comprado; “Copiar lista” para mandar no WhatsApp.
+- **Minhas receitas**: cadastre as suas escrevendo os ingredientes um por linha
+  (`2 xícaras de farinha de trigo`, `Sal a gosto`, `Queijo ralado (opcional)`, `manteiga ou margarina`).
+  As receitas padrão podem ser ocultadas ou copiadas para você editar.
+- **Mais**: itens básicos que você sempre tem (sal, água…), backup (exportar/importar),
+  exportação do estoque para planilha (CSV) e histórico de movimentações.
+
+> **Importante:** os dados ficam no navegador em que você usa o app. Faça um backup em
+> **Mais → Exportar backup** de vez em quando, e use **Importar backup** para levar os dados
+> para outro aparelho.
+
+## Usar no celular
+
+Publique a pasta em qualquer hospedagem de site estático (por exemplo, GitHub Pages:
+*Settings → Pages → Deploy from a branch*) e abra o endereço no celular. No navegador, use
+“Adicionar à tela inicial” para ter um ícone como se fosse um app.
+
+## Como funciona por dentro
+
+| Arquivo | O que faz |
+| --- | --- |
+| `index.html`, `css/styles.css` | Página e visual (claro/escuro, celular e computador) |
+| `js/core.js` | Lógica: nomes de ingredientes, conversão de unidades, validade, sugestões e baixa |
+| `js/recipes.js` | 35 receitas caseiras que já vêm no app |
+| `js/app.js` | Telas, formulários e armazenamento (localStorage) |
+| `tests/core.test.js` | Testes da lógica |
+
+- **Ingredientes x itens do estoque**: a comparação ignora acentos, maiúsculas e plural
+  (“Ovos” = “ovo”, “Arroz branco tipo 1” serve para “arroz”), mas não confunde produtos
+  diferentes (“leite” ≠ “leite condensado” ≠ “creme de leite”).
+- **Unidades**: g/kg, ml/L, xícara e colheres, unidade/dúzia/lata/caixa/pacote, dentes e cabeças de alho.
+  Conversões entre peso, volume e unidade usam densidades e pesos médios aproximados
+  (ex.: 1 xícara de farinha ≈ 120 g, 1 tomate ≈ 120 g). Na hora da baixa você pode corrigir.
+- **Itens vencidos** não entram nas sugestões nem na baixa automática.
+
+Rodar os testes (precisa de Node.js 18+):
+
+```bash
+npm test
+```
