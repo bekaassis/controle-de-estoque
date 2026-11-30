@@ -53,7 +53,7 @@ Publique a pasta em qualquer hospedagem de site estático (por exemplo, GitHub P
 | --- | --- |
 | `index.html`, `css/styles.css` | Página e visual (claro/escuro, celular e computador) |
 | `js/core.js` | Lógica: nomes de ingredientes, conversão de unidades, validade, sugestões e baixa |
-| `js/recipes.js` | 35 receitas caseiras que já vêm no app |
+| `js/recipes.js` | 34 receitas caseiras que já vêm no app |
 | `js/app.js` | Telas, formulários e armazenamento (localStorage) |
 | `tests/core.test.js` | Testes da lógica |
 
