@@ -107,16 +107,98 @@
   const locationOptions = (selected) =>
     Object.entries(C.LOCATIONS).map(([k, v]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${v}</option>`).join('');
 
+  // Ícones (traço simples, herdam a cor do texto)
+  const ICONS = {
+    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+    box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
+    chef: '<path d="M6 13.9A4 4 0 0 1 7.2 6.1a5 5 0 0 1 9.6 0A4 4 0 0 1 18 13.9V20H6z"/><path d="M6 17h12"/>',
+    cart: '<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a1 1 0 0 0 1 .8h9.7a1 1 0 0 0 1-.8L21 7H6"/>',
+    sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+    alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    check: '<path d="m5 12 5 5 9-10"/>',
+    pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    minus: '<path d="M5 12h14"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r=".6"/><circle cx="3.5" cy="12" r=".6"/><circle cx="3.5" cy="18" r=".6"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+    sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
+    arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  };
+  const icon = (name, cls = 'i') =>
+    `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+
+  // Emoji de cada alimento, escolhido pelas palavras do nome (as mais específicas primeiro).
+  const FOOD_EMOJI = [
+    [['condensado', 'creme leite', 'extrato', 'molho'], '🥫'],
+    [['leite coco', 'coco'], '🥥'], [['iogurte', 'requeijao'], '🥣'], [['manteiga', 'margarina'], '🧈'],
+    [['ovo'], '🥚'], [['leite'], '🥛'], [['queijo', 'mussarela', 'parmesao'], '🧀'],
+    [['tomate'], '🍅'], [['cenoura'], '🥕'], [['cebola'], '🧅'], [['alho'], '🧄'],
+    [['batata', 'mandioca', 'aipim', 'inhame'], '🥔'], [['banana'], '🍌'], [['maca'], '🍎'], [['limao'], '🍋'],
+    [['laranja', 'tangerina', 'mexerica'], '🍊'], [['uva'], '🍇'], [['morango'], '🍓'], [['abacaxi'], '🍍'],
+    [['melancia'], '🍉'], [['manga', 'maracuja', 'mamao'], '🥭'], [['abacate'], '🥑'], [['pera'], '🍐'],
+    [['alface', 'couve', 'rucula', 'espinafre', 'repolho'], '🥬'], [['brocolis', 'couve flor'], '🥦'],
+    [['pimentao'], '🫑'], [['pepino', 'abobrinha', 'chuchu'], '🥒'], [['milho', 'flocao', 'cuscuz', 'fuba'], '🌽'],
+    [['ervilha', 'vagem'], '🫛'], [['champignon', 'cogumelo'], '🍄'], [['berinjela'], '🍆'],
+    [['arroz'], '🍚'], [['feijao', 'lentilha', 'grao bico'], '🫘'], [['macarrao', 'espaguete', 'penne', 'lasanha', 'talharim'], '🍝'],
+    [['farinha', 'trigo', 'aveia', 'polvilho', 'tapioca', 'goma'], '🌾'], [['pao', 'torrada'], '🍞'],
+    [['frango', 'peito', 'coxa', 'sobrecoxa', 'asa'], '🍗'], [['carne', 'bife', 'patinho', 'acem', 'alcatra', 'musculo', 'costela'], '🥩'],
+    [['bacon', 'presunto', 'peito peru'], '🥓'], [['linguica', 'calabresa', 'salsicha'], '🌭'],
+    [['peixe', 'tilapia', 'salmao', 'atum', 'sardinha', 'bacalhau'], '🐟'], [['camarao'], '🦐'],
+    [['chocolate', 'achocolatado', 'cacau', 'granulado'], '🍫'], [['acucar', 'adocante'], '🍬'], [['mel'], '🍯'],
+    [['sal'], '🧂'], [['oleo', 'azeite'], '🫒'], [['cafe'], '☕'], [['cha'], '🍵'], [['fermento'], '🧁'],
+    [['biscoito', 'bolacha'], '🍪'], [['suco'], '🧃'], [['refrigerante'], '🥤'], [['agua'], '💧'],
+    [['vinho'], '🍷'], [['cerveja'], '🍺'], [['sorvete'], '🍨'], [['pimenta'], '🌶️'],
+    [['cheiro verde', 'salsa', 'cebolinha', 'manjericao', 'alecrim', 'louro', 'oregano', 'coentro'], '🌿'],
+    [['ketchup', 'mostarda', 'maionese', 'shoyu', 'vinagre'], '🥫'],
+  ].map(([keys, emoji]) => [keys.map((k) => C.tokens(k)), emoji]);
+
+  function foodEmoji(name) {
+    const tk = C.tokens(name);
+    const set = new Set(tk);
+    for (const [keys, emoji] of FOOD_EMOJI) {
+      if (keys.some((k) => k.every((t) => set.has(t)))) return emoji;
+    }
+    return '🛒';
+  }
+
+  const RECIPE_EMOJI_BY_CATEGORY = { 'Doce': '🍰', 'Sopa': '🍲', 'Salada': '🥗', 'Café da manhã': '☕', 'Lanche': '🥪', 'Molho': '🍅', 'Rápida': '🍳' };
+  const recipeEmoji = (r) => r.emoji || RECIPE_EMOJI_BY_CATEGORY[r.category] || '🍽️';
+  const catClass = (cat) => 'cat-' + (C.normalize(cat || 'outra').replace(/ /g, '-') || 'outra');
+
   function expiryPill(item) {
     const info = C.expiryInfo(item.expiry, today());
     const title = item.expiry ? `Validade: ${formatDate(item.expiry)}` : '';
-    return `<span class="pill ${info.status}" title="${title}">${esc(info.label)}</span>`;
+    const ic = info.status === 'vencido' || info.status === 'urgente' ? icon('alert') : info.status === 'sem' ? '' : icon('calendar');
+    return `<span class="pill ${info.status}" title="${title}">${ic}${esc(info.label)}</span>`;
   }
+
+  const locationPill = (loc) => `<span class="pill ${loc}">${C.LOCATIONS[loc] || ''}</span>`;
+
+  function itemRow(i, actions, showLocation = true) {
+    const info = C.expiryInfo(i.expiry, today());
+    return `<div class="row exp-${info.status}">
+      <div class="avatar ${esc(i.location)}" aria-hidden="true">${foodEmoji(i.name)}</div>
+      <div class="main"><div class="name">${esc(i.name)}</div>
+        <div class="meta"><span class="qty">${esc(C.formatQty(i.quantity, i.unit))}</span>${expiryPill(i)}${showLocation ? locationPill(i.location) : ''}</div></div>
+      <div class="row-actions">${actions}</div></div>`;
+  }
+
+  const emptyBox = (emoji, title, text, extra = '') =>
+    `<div class="empty"><div class="emoji" aria-hidden="true">${emoji}</div><strong>${title}</strong><p>${text}</p>${extra}</div>`;
 
   const modal = $('#modal');
   function openModal(html, onReady) {
     $('#modal-body').innerHTML = html;
     if (!modal.open) modal.showModal();
+    $('#modal-body').scrollTop = 0;
     if (onReady) onReady($('#modal-body'));
   }
   function closeModal() {
@@ -126,14 +208,14 @@
     if (e.target === modal) closeModal();
   });
 
+  const closeBtn = () => `<button class="close-x" data-action="close-modal" aria-label="Fechar">${icon('x')}</button>`;
   const modalHead = (title, sub = '') =>
-    `<div class="modal-head"><div><h2>${esc(title)}</h2>${sub ? `<p class="muted small">${sub}</p>` : ''}</div>
-     <button class="close-x" data-action="close-modal" aria-label="Fechar">×</button></div>`;
+    `<div class="modal-head"><div><h2>${esc(title)}</h2>${sub ? `<p class="muted small">${sub}</p>` : ''}</div>${closeBtn()}</div>`;
 
   function ingredientNameSuggestions() {
     const names = new Set();
     BUILTIN.concat(state.customRecipes).forEach((r) =>
-      r.ingredients.forEach((i) => C.normalize(i.name).includes(' ou ') ? null : names.add(i.name)),
+      r.ingredients.forEach((i) => (C.normalize(i.name).includes(' ou ') ? null : names.add(i.name))),
     );
     state.items.forEach((i) => names.add(i.name));
     return [...names].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -151,6 +233,13 @@
     badge.hidden = !pending;
     badge.textContent = pending;
     $('#today-label').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const fab = $('#fab');
+    const fabAction = { inicio: ['new-item', 'Adicionar item'], estoque: ['new-item', 'Adicionar item'], receitas: ['new-recipe', 'Nova receita'] }[ui.tab];
+    fab.hidden = !fabAction || (ui.tab === 'inicio' && !state.items.length);
+    if (fabAction) {
+      fab.dataset.action = fabAction[0];
+      fab.setAttribute('aria-label', fabAction[1]);
+    }
     const view = $('#view');
     view.innerHTML = { inicio: renderHome, estoque: renderStock, receitas: renderRecipes, compras: renderShopping, mais: renderMore }[ui.tab]();
   }
@@ -162,18 +251,33 @@
     window.scrollTo({ top: 0 });
   }
 
+  function greeting() {
+    const h = new Date().getHours();
+    return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  }
+
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
   // Início ----------------------------------------------------------------------
   function renderHome() {
     const t = today();
     if (!state.items.length) {
-      return `<div class="card welcome">
-        <h2>Bem-vinda à sua despensa!</h2>
-        <p class="muted">Cadastre o que você tem na geladeira, freezer e despensa. O app avisa o que está vencendo,
-        sugere receitas com o que já existe em casa e dá baixa no estoque quando você cozinha.</p>
-        <div class="actions">
-          <button class="btn primary" data-action="new-item">+ Cadastrar item</button>
-          <button class="btn" data-action="bulk-add">Adicionar vários de uma vez</button>
-          <button class="btn ghost" data-action="load-sample">Ver com dados de exemplo</button>
+      return `<div class="stack-lg">
+        <div class="card welcome">
+          <div class="emojis" aria-hidden="true">🥕🧀🥚🍅</div>
+          <h1>Boas-vindas à sua despensa</h1>
+          <p class="muted">Cadastre o que você tem na geladeira, no freezer e na despensa. O app avisa o que está vencendo,
+          sugere receitas com o que já existe em casa e dá baixa no estoque quando você cozinha.</p>
+          <div class="actions">
+            <button class="btn primary" data-action="new-item">${icon('plus')} Cadastrar item</button>
+            <button class="btn" data-action="bulk-add">${icon('list')} Adicionar vários</button>
+            <button class="btn ghost" data-action="load-sample">${icon('sparkle')} Ver com dados de exemplo</button>
+          </div>
+        </div>
+        <div class="features">
+          <div class="card feature"><span class="emoji" aria-hidden="true">📅</span><div><strong>Validade sob controle</strong><span class="muted small">Alertas do que vence nos próximos dias.</span></div></div>
+          <div class="card feature"><span class="emoji" aria-hidden="true">🧑‍🍳</span><div><strong>Receitas com o que tem</strong><span class="muted small">Sugestões a partir do seu estoque.</span></div></div>
+          <div class="card feature"><span class="emoji" aria-hidden="true">📉</span><div><strong>Baixa automática</strong><span class="muted small">Cozinhou? O estoque se atualiza sozinho.</span></div></div>
         </div>
       </div>`;
     }
@@ -184,38 +288,49 @@
     const canMake = suggestions.filter((s) => s.category === 'pode');
     const top = suggestions.filter((s) => s.category !== 'outras').slice(0, 4);
 
-    const itemRow = (i, action) => `<div class="row">
-        <div class="main"><div class="name">${esc(i.name)}</div>
-          <div class="meta"><span class="qty">${esc(C.formatQty(i.quantity, i.unit))}</span>${expiryPill(i)}<span class="pill loc">${C.LOCATIONS[i.location] || ''}</span></div></div>
-        <div class="row-actions">${action}</div></div>`;
+    const summary = [
+      `Você tem <strong>${plural(state.items.length, 'item', 'itens')}</strong> em casa`,
+      soon.length ? `<strong>${plural(soon.length, 'vence', 'vencem')}</strong> esta semana` : '',
+      canMake.length ? `dá para fazer <strong>${plural(canMake.length, 'receita', 'receitas')}</strong> agora` : '',
+    ].filter(Boolean);
+    const summaryText = summary.length > 1 ? summary.slice(0, -1).join(', ') + ' e ' + summary[summary.length - 1] + '.' : summary[0] + '.';
 
     return `<div class="stack-lg">
-      <div class="stats">
-        <button class="card stat" data-action="goto" data-tab="estoque"><div class="num">${state.items.length}</div><div class="muted small">itens em estoque</div></button>
-        <button class="card stat ${expired.length ? 'danger' : ''}" data-action="goto" data-tab="estoque"><div class="num">${expired.length}</div><div class="muted small">vencidos</div></button>
-        <button class="card stat ${soon.length ? 'warn' : ''}" data-action="goto" data-tab="estoque"><div class="num">${soon.length}</div><div class="muted small">vencem em 7 dias</div></button>
-        <button class="card stat ok" data-action="goto" data-tab="receitas"><div class="num">${canMake.length}</div><div class="muted small">receitas possíveis</div></button>
+      <div class="hero">
+        <span class="deco" aria-hidden="true">🥑</span>
+        <h1>${greeting()}!</h1>
+        <p>${summaryText}</p>
+        <div class="actions">
+          <button class="btn light" data-action="goto" data-tab="receitas">${icon('chef')} O que cozinhar?</button>
+          <button class="btn" data-action="new-item">${icon('plus')} Novo item</button>
+        </div>
       </div>
 
-      ${soon.length ? `<section><div class="section-head"><h2>Use logo</h2></div>
-        <div class="list">${soon.slice(0, 8).map((i) => itemRow(i, `<button class="btn sm" data-action="consume" data-id="${i.id}">Dar baixa</button>`)).join('')}</div></section>` : ''}
+      <div class="stats">
+        <button class="card stat info" data-action="goto" data-tab="estoque"><span class="stat-ico">${icon('box')}</span><span class="num">${state.items.length}</span><span class="lbl">itens em estoque</span></button>
+        <button class="card stat ${soon.length ? 'warn' : ''}" data-action="goto" data-tab="estoque"><span class="stat-ico">${icon('calendar')}</span><span class="num">${soon.length}</span><span class="lbl">vencem em 7 dias</span></button>
+        <button class="card stat ${expired.length ? 'danger' : ''}" data-action="goto" data-tab="estoque"><span class="stat-ico">${icon('alert')}</span><span class="num">${expired.length}</span><span class="lbl">vencidos</span></button>
+        <button class="card stat ok" data-action="goto" data-tab="receitas"><span class="stat-ico">${icon('chef')}</span><span class="num">${canMake.length}</span><span class="lbl">receitas possíveis</span></button>
+      </div>
 
-      <section><div class="section-head"><h2>Que tal cozinhar hoje?</h2>
-        <button class="btn sm" data-action="goto" data-tab="receitas">Ver todas</button></div>
+      ${soon.length ? `<section><div class="section-head"><h2><span class="emoji" aria-hidden="true">⏰</span>Use logo</h2></div>
+        <div class="list">${soon.slice(0, 6).map((i) => itemRow(i, `<button class="btn sm soft" data-action="consume" data-id="${i.id}">${icon('minus')} Usar</button>`)).join('')}</div></section>` : ''}
+
+      <section><div class="section-head"><h2><span class="emoji" aria-hidden="true">🧑‍🍳</span>Que tal cozinhar hoje?</h2>
+        <button class="btn sm ghost" data-action="goto" data-tab="receitas">Ver todas ${icon('arrowRight')}</button></div>
         ${top.length ? `<div class="recipes">${top.map(recipeCard).join('')}</div>`
-          : `<div class="empty">Ainda não há receitas que combinem com seu estoque. Cadastre mais itens ou crie suas próprias receitas.</div>`}
+          : emptyBox('🍳', 'Nenhuma receita por enquanto', 'Cadastre mais itens ou crie suas próprias receitas.')}
       </section>
 
-      ${expired.length ? `<section><div class="section-head"><h2>Vencidos</h2>
+      ${expired.length ? `<section><div class="section-head"><h2><span class="emoji" aria-hidden="true">🗑️</span>Vencidos</h2>
         <button class="btn sm danger" data-action="discard-expired">Descartar todos</button></div>
-        <p class="muted small" style="margin-bottom:8px">Itens vencidos não entram nas sugestões de receitas.</p>
-        <div class="list">${expired.map((i) => itemRow(i, `<button class="btn sm danger" data-action="discard" data-id="${i.id}">Descartar</button>`)).join('')}</div></section>` : ''}
+        <p class="muted small" style="margin:-4px 0 12px">Itens vencidos não entram nas sugestões de receitas.</p>
+        <div class="list">${expired.map((i) => itemRow(i, `<button class="btn sm danger" data-action="discard" data-id="${i.id}">${icon('trash')} Descartar</button>`)).join('')}</div></section>` : ''}
     </div>`;
   }
 
   // Estoque ---------------------------------------------------------------------
   function renderStock() {
-    const t = today();
     const f = ui.stock;
     const q = C.normalize(f.q);
     let items = state.items.filter((i) => (f.loc === 'todos' || i.location === f.loc) && (!q || C.normalize(i.name).includes(q)));
@@ -228,56 +343,53 @@
 
     const counts = { todos: state.items.length };
     Object.keys(C.LOCATIONS).forEach((k) => (counts[k] = state.items.filter((i) => i.location === k).length));
+    const locEmoji = { todos: '🏠', geladeira: '🧊', despensa: '🥫', freezer: '❄️' };
     const chips = [['todos', 'Tudo'], ...Object.entries(C.LOCATIONS)]
-      .map(([k, v]) => `<button class="chip" data-action="stock-loc" data-loc="${k}" aria-pressed="${f.loc === k}">${v} (${counts[k]})</button>`)
+      .map(([k, v]) => `<button class="chip" data-action="stock-loc" data-loc="${k}" aria-pressed="${f.loc === k}"><span aria-hidden="true">${locEmoji[k]}</span>${v}<span class="count">${counts[k]}</span></button>`)
       .join('');
 
-    const rows = items
-      .map(
-        (i) => `<div class="row">
-        <div class="main"><div class="name">${esc(i.name)}</div>
-          <div class="meta"><span class="qty">${esc(C.formatQty(i.quantity, i.unit))}</span>${expiryPill(i)}
-          ${f.loc === 'todos' ? `<span class="pill loc">${C.LOCATIONS[i.location] || ''}</span>` : ''}
-          ${i.expiry ? `<span class="muted small">${formatDate(i.expiry)}</span>` : ''}</div></div>
-        <div class="row-actions">
-          <button class="btn sm" data-action="consume" data-id="${i.id}" title="Dar baixa">Usar</button>
-          <button class="btn sm ghost" data-action="edit-item" data-id="${i.id}" aria-label="Editar ${esc(i.name)}">Editar</button>
-        </div></div>`,
-      )
-      .join('');
+    const actions = (i) => `<button class="btn sm soft" data-action="consume" data-id="${i.id}" title="Dar baixa">${icon('minus')} Usar</button>
+      <button class="btn sm ghost icon-only" data-action="edit-item" data-id="${i.id}" aria-label="Editar ${esc(i.name)}" title="Editar">${icon('pencil')}</button>`;
 
-    return `<div class="section-head"><h2>Estoque</h2>
-        <div class="actions"><button class="btn" data-action="bulk-add">Adicionar vários</button>
-        <button class="btn primary" data-action="new-item">+ Item</button></div></div>
+    return `<div class="page-head"><div><h2>Estoque</h2><p>${plural(state.items.length, 'item cadastrado', 'itens cadastrados')}</p></div>
+        <div class="actions"><button class="btn" data-action="bulk-add">${icon('list')} Adicionar vários</button>
+        <button class="btn primary" data-action="new-item">${icon('plus')} Item</button></div></div>
       <div class="chips">${chips}</div>
       <div class="toolbar">
-        <input type="search" id="stock-q" placeholder="Buscar item…" value="${esc(f.q)}" aria-label="Buscar item" />
+        <label class="search">${icon('search')}<input type="search" id="stock-q" placeholder="Buscar item…" value="${esc(f.q)}" aria-label="Buscar item" /></label>
         <select id="stock-sort" aria-label="Ordenar">
           <option value="validade" ${f.sort === 'validade' ? 'selected' : ''}>Vence primeiro</option>
           <option value="nome" ${f.sort === 'nome' ? 'selected' : ''}>Nome (A-Z)</option>
           <option value="recentes" ${f.sort === 'recentes' ? 'selected' : ''}>Adicionados recentemente</option>
         </select>
       </div>
-      ${items.length ? `<div class="list">${rows}</div>`
-        : `<div class="empty">${state.items.length ? 'Nenhum item encontrado.' : 'Seu estoque está vazio. Toque em “+ Item” para começar.'}</div>`}`;
+      ${items.length ? `<div class="list">${items.map((i) => itemRow(i, actions(i), f.loc === 'todos')).join('')}</div>`
+        : state.items.length ? emptyBox('🔍', 'Nada encontrado', 'Tente outro nome ou outro local.')
+        : emptyBox('🧺', 'Seu estoque está vazio', 'Comece cadastrando o que você tem em casa.', `<div class="actions" style="justify-content:center;margin-top:14px"><button class="btn primary" data-action="new-item">${icon('plus')} Cadastrar item</button></div>`)}`;
   }
 
   // Receitas --------------------------------------------------------------------
   function recipeCard(s) {
     const r = s.recipe;
     let status;
-    if (s.canMake) status = `<span class="pill ok">Tem tudo</span>`;
+    if (s.canMake) status = `<span class="pill ok">${icon('check')}Tem tudo</span>`;
     else if (s.category === 'quase') status = `<span class="pill atencao">Falta ${s.lacking}</span>`;
     else status = `<span class="pill">${s.ok}/${s.required}</span>`;
     const lackingNames = s.missing.concat(s.partial).map((x) => x.ing.name + (x.status === 'parcial' ? ' (pouco)' : ''));
-    const expiring = s.expiringUsed.length
-      ? `<span class="pill urgente">Aproveita: ${esc([...new Set(s.expiringUsed.map((l) => l.name))].join(', '))}</span>` : '';
+    const soonNames = [...new Set(s.expiringUsed.map((l) => l.name))];
     return `<button class="card recipe-card" data-action="open-recipe" data-id="${esc(r.id)}">
-      <div class="top"><h3>${esc(r.name)}</h3>${status}</div>
-      <div class="info"><span class="pill loc">${esc(r.category || 'Minhas receitas')}</span>
-        ${r.time ? `<span class="pill loc">${r.time} min</span>` : ''}${r.servings ? `<span class="pill loc">${r.servings} porç.</span>` : ''}${expiring}</div>
-      <div class="progress" aria-hidden="true"><span style="width:${Math.round(s.ratio * 100)}%"></span></div>
-      ${lackingNames.length ? `<p class="lacking">Falta: ${esc(lackingNames.join(', '))}</p>` : `<p class="lacking">Você tem todos os ingredientes.</p>`}
+      <div class="cover ${catClass(r.category)}">
+        <span class="emoji" aria-hidden="true">${recipeEmoji(r)}</span>
+        <span class="status">${status}</span>
+        <span class="cat">${esc(r.category || 'Minhas receitas')}</span>
+      </div>
+      <div class="recipe-body">
+        <h3>${esc(r.name)}</h3>
+        <div class="info">${r.time ? `<span>${icon('clock')}${r.time} min</span>` : ''}${r.servings ? `<span>${icon('users')}${plural(r.servings, 'porção', 'porções')}</span>` : ''}</div>
+        ${soonNames.length ? `<span class="uses-soon">⏰ Aproveita ${esc(soonNames.join(', '))}</span>` : ''}
+        <div class="progress ${s.canMake ? '' : 'partial'}" aria-hidden="true"><span style="width:${Math.round(s.ratio * 100)}%"></span></div>
+        ${lackingNames.length ? `<p class="lacking">Falta: <b>${esc(lackingNames.join(', '))}</b></p>` : `<p class="lacking ok-text">Você tem todos os ingredientes</p>`}
+      </div>
     </button>`;
   }
 
@@ -300,17 +412,19 @@
     const list = byQuery.filter((s) =>
       f.filter === 'todas' ? true : f.filter === 'vencendo' ? s.expiringUsed.length && s.category !== 'outras' : s.category === f.filter,
     );
-    const chip = (k, label) => `<button class="chip" data-action="recipe-filter" data-filter="${k}" aria-pressed="${f.filter === k}">${label} (${n[k]})</button>`;
-    return `<div class="section-head"><h2>Receitas</h2>
-        <button class="btn primary" data-action="new-recipe">+ Nova receita</button></div>
-      <div class="chips">${chip('pode', 'Posso fazer agora')}${chip('quase', 'Falta pouco')}${chip('vencendo', 'Aproveitar o que vence')}${chip('todas', 'Todas')}</div>
+    const chip = (k, emoji, label) =>
+      `<button class="chip" data-action="recipe-filter" data-filter="${k}" aria-pressed="${f.filter === k}"><span aria-hidden="true">${emoji}</span>${label}<span class="count">${n[k]}</span></button>`;
+    return `<div class="page-head"><div><h2>Receitas</h2><p>Sugestões a partir do que você tem em casa</p></div>
+        <button class="btn primary" data-action="new-recipe">${icon('plus')} Nova receita</button></div>
+      <div class="chips">${chip('pode', '✅', 'Posso fazer agora')}${chip('quase', '🛒', 'Falta pouco')}${chip('vencendo', '⏰', 'Aproveitar o que vence')}${chip('todas', '📖', 'Todas')}</div>
       <div class="toolbar">
-        <input type="search" id="recipe-q" placeholder="Buscar receita ou ingrediente…" value="${esc(f.q)}" aria-label="Buscar receita" />
+        <label class="search">${icon('search')}<input type="search" id="recipe-q" placeholder="Buscar receita ou ingrediente…" value="${esc(f.q)}" aria-label="Buscar receita" /></label>
         <select id="recipe-cat" aria-label="Categoria"><option value="todas">Todas as categorias</option>
           ${cats.map((c) => `<option ${c === f.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       </div>
       ${list.length ? `<div class="recipes">${list.map(recipeCard).join('')}</div>`
-        : `<div class="empty">${f.filter === 'pode' ? 'Nenhuma receita completa com o estoque atual. Veja “Falta pouco”.' : 'Nenhuma receita encontrada.'}</div>`}`;
+        : f.filter === 'pode' ? emptyBox('🥄', 'Nenhuma receita completa ainda', 'Veja as receitas em “Falta pouco” — talvez falte só um item.')
+        : emptyBox('📖', 'Nenhuma receita encontrada', 'Tente outra busca ou crie sua própria receita.')}`;
   }
 
   // Compras ---------------------------------------------------------------------
@@ -319,58 +433,63 @@
     const done = state.shopping.filter((s) => s.done);
     const row = (s) => `<div class="row ${s.done ? 'done' : ''}">
         <input type="checkbox" data-action="toggle-shop" data-id="${s.id}" ${s.done ? 'checked' : ''} aria-label="Comprado: ${esc(s.name)}" />
-        <div class="main"><div class="name">${esc(s.name)}</div>${s.qty ? `<div class="meta muted small">${esc(C.formatQty(s.qty, s.unit))}</div>` : ''}</div>
+        <div class="avatar" aria-hidden="true">${foodEmoji(s.name)}</div>
+        <div class="main"><div class="name">${esc(s.name)}</div>${s.qty ? `<div class="meta"><span class="qty">${esc(C.formatQty(s.qty, s.unit))}</span></div>` : ''}</div>
         <div class="row-actions">
-          <button class="btn sm" data-action="shop-to-stock" data-id="${s.id}" title="Cadastrar no estoque">→ Estoque</button>
-          <button class="btn sm ghost danger" data-action="del-shop" data-id="${s.id}" aria-label="Remover ${esc(s.name)}">×</button>
+          <button class="btn sm soft" data-action="shop-to-stock" data-id="${s.id}" title="Cadastrar no estoque">${icon('box')} Guardar</button>
+          <button class="btn sm ghost icon-only danger" data-action="del-shop" data-id="${s.id}" aria-label="Remover ${esc(s.name)}" title="Remover">${icon('x')}</button>
         </div></div>`;
-    return `<div class="section-head"><h2>Lista de compras</h2>
-        <div class="actions">${pending.length ? `<button class="btn" data-action="copy-shop">Copiar lista</button>` : ''}
-        ${done.length ? `<button class="btn" data-action="clear-shop">Limpar comprados</button>` : ''}</div></div>
+    return `<div class="page-head"><div><h2>Lista de compras</h2><p>${pending.length ? plural(pending.length, 'item para comprar', 'itens para comprar') : 'Tudo em dia'}</p></div>
+        <div class="actions">${pending.length ? `<button class="btn" data-action="copy-shop">${icon('share')} Compartilhar</button>` : ''}
+        ${done.length ? `<button class="btn ghost" data-action="clear-shop">Limpar comprados</button>` : ''}</div></div>
       <form class="toolbar" id="shop-form">
-        <input type="text" id="shop-input" placeholder="Ex.: 2 kg de arroz" aria-label="Novo item da lista" list="ing-names" autocomplete="off" />
+        <label class="search">${icon('plus')}<input type="text" id="shop-input" placeholder="Ex.: 2 kg de arroz" aria-label="Novo item da lista" list="ing-names" autocomplete="off" /></label>
         <button class="btn primary" type="submit">Adicionar</button>
       </form>
       <datalist id="ing-names">${ingredientNameSuggestions().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
       ${state.shopping.length ? `<div class="list">${pending.map(row).join('')}</div>
         ${done.length ? `<div class="group-title">Comprados</div><div class="list">${done.map(row).join('')}</div>` : ''}`
-        : `<div class="empty">Lista vazia. Itens que acabam ao cozinhar e ingredientes que faltam nas receitas podem ser enviados para cá.</div>`}`;
+        : emptyBox('🛍️', 'Lista vazia', 'Itens que acabam ao cozinhar e ingredientes que faltam nas receitas podem vir para cá.')}
+      ${done.length ? `<p class="muted small" style="margin-top:14px">Dica: toque em “Guardar” para cadastrar no estoque o que você comprou.</p>` : ''}`;
   }
 
   // Mais ------------------------------------------------------------------------
   function renderMore() {
     const hist = state.history.slice(0, 40);
-    const icon = { receita: '♨', entrada: '+', baixa: '−', descarte: '🗑', ajuste: '✎' };
-    return `<div class="stack-lg">
+    const histEmoji = { receita: '🧑‍🍳', entrada: '📥', baixa: '📤', descarte: '🗑️', ajuste: '✏️' };
+    const cardTitle = (ic, title) => `<div class="card-title"><span class="badge-ico">${icon(ic)}</span><h2>${title}</h2></div>`;
+    return `<div class="page-head"><div><h2>Mais opções</h2><p>Preferências, backup e histórico</p></div></div>
+    <div class="settings-grid">
       <section class="card stack">
-        <h2>Preferências</h2>
+        ${cardTitle('sliders', 'Preferências')}
         <form id="settings-form" class="stack">
-          <label>Itens básicos que você sempre tem (não precisam estar no estoque)
+          <label>Itens básicos que você sempre tem
             <input name="basics" value="${esc(state.settings.basics.join(', '))}" />
-            <span class="muted small">Separe por vírgula. Ex.: Sal, Água, Pimenta-do-reino, Óleo</span></label>
-          <label>Considerar “vencendo” itens com até quantos dias?
+            <span class="hint">Não precisam estar no estoque. Separe por vírgula — ex.: Sal, Água, Óleo</span></label>
+          <label>Avisar “vencendo” com quantos dias de antecedência?
             <input name="soonDays" type="number" min="1" max="30" value="${state.settings.soonDays}" /></label>
           <div><button class="btn primary" type="submit">Salvar preferências</button></div>
         </form>
       </section>
 
       <section class="card stack">
-        <h2>Backup dos dados</h2>
+        ${cardTitle('download', 'Backup dos dados')}
         <p class="muted small">Os dados ficam salvos neste navegador. Exporte um backup para guardar ou levar para outro aparelho.</p>
         <div class="actions">
-          <button class="btn" data-action="export">Exportar backup</button>
+          <button class="btn" data-action="export">${icon('download')} Exportar backup</button>
           <label class="btn" style="display:inline-flex">Importar backup<input type="file" id="import-file" accept="application/json,.json" hidden /></label>
-          <button class="btn" data-action="export-csv">Exportar estoque (planilha)</button>
+          <button class="btn" data-action="export-csv">Planilha (CSV)</button>
         </div>
-        ${state.hiddenRecipes.length ? `<div><button class="btn sm" data-action="restore-recipes">Mostrar ${state.hiddenRecipes.length} receita(s) padrão ocultada(s)</button></div>` : ''}
-        <div class="actions"><button class="btn ghost" data-action="load-sample">Carregar dados de exemplo</button>
-          <button class="btn danger" data-action="reset">Apagar tudo</button></div>
+        ${state.hiddenRecipes.length ? `<div><button class="btn sm soft" data-action="restore-recipes">Mostrar ${plural(state.hiddenRecipes.length, 'receita ocultada', 'receitas ocultadas')}</button></div>` : ''}
+        <div class="actions" style="border-top:1px solid var(--border);padding-top:12px">
+          <button class="btn ghost" data-action="load-sample">${icon('sparkle')} Dados de exemplo</button>
+          <button class="btn ghost danger" data-action="reset">${icon('trash')} Apagar tudo</button></div>
       </section>
 
-      <section class="card stack">
-        <h2>Histórico</h2>
-        ${hist.length ? `<div class="list">${hist.map((h) => `<div class="row"><span aria-hidden="true">${icon[h.type] || '•'}</span>
-          <div class="main"><div>${esc(h.text)}</div><div class="muted small">${new Date(h.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div></div></div>`).join('')}</div>`
+      <section class="card stack" style="grid-column:1/-1">
+        ${cardTitle('history', 'Histórico')}
+        ${hist.length ? `<div class="list">${hist.map((h) => `<div class="row"><span class="history-ico" aria-hidden="true">${histEmoji[h.type] || '•'}</span>
+          <div class="main"><div style="font-weight:600">${esc(h.text)}</div><div class="muted small">${new Date(h.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div></div></div>`).join('')}</div>`
           : `<p class="muted">Nenhuma movimentação ainda.</p>`}
       </section>
     </div>`;
@@ -548,34 +667,43 @@
     const r = findRecipe(id);
     if (!r) return;
     const a = C.analyzeRecipe(r, state.items, state.settings, today());
-    const icon = { ok: '✓', parcial: '!', faltando: '✗', opcional: '○', basico: '•' };
-    const label = { ok: '', parcial: 'quantidade insuficiente', faltando: 'não tem', opcional: 'opcional — não tem', basico: 'item básico' };
+    const mark = { ok: '✓', parcial: '!', faltando: '✕', opcional: '○', basico: '•' };
+    const label = { ok: '', parcial: 'quantidade insuficiente', faltando: 'não tem em casa', opcional: 'opcional — não tem', basico: 'item básico' };
     const items = a.rows
       .map((row) => {
         const have = row.groups && row.groups.length
           ? row.groups.map((g) => g.lots.map((l) => `${C.formatQty(l.quantity, l.unit)} de ${l.name}`).join(', ')).join('; ')
           : '';
-        const detail = [label[row.status], row.ing.optional && row.status !== 'opcional' ? 'opcional' : '', have ? `tem ${have}` : '']
+        const detail = [label[row.status], row.ing.optional && row.status !== 'opcional' ? 'opcional' : '', have ? `você tem ${have}` : '']
           .filter(Boolean).join(' · ');
-        return `<li><span class="st st-${row.status}" aria-label="${row.status}">${icon[row.status]}</span>
-          <div><div>${esc(C.ingredientToLine(row.ing).replace(/ \(opcional\)$/, ''))}</div>${detail ? `<div class="muted small">${esc(detail)}</div>` : ''}</div></li>`;
+        return `<li><span class="st st-${row.status}" aria-label="${row.status}">${mark[row.status]}</span>
+          <div><div style="font-weight:700">${esc(C.ingredientToLine(row.ing).replace(/ \(opcional\)$/, ''))}</div>${detail ? `<div class="muted small">${esc(detail)}</div>` : ''}</div></li>`;
       })
       .join('');
     const lacking = a.missing.concat(a.partial);
+    const callout = a.canMake
+      ? `<div class="callout ok">${icon('check')} Você tem tudo para fazer esta receita!</div>`
+      : `<div class="callout warn">${icon('cart')} Falta: ${esc(lacking.map((x) => x.ing.name).join(', '))}</div>`;
     openModal(
-      `${modalHead(r.name, [r.category, r.time ? r.time + ' min' : '', r.servings ? r.servings + ' porções' : ''].filter(Boolean).map(esc).join(' · '))}
+      `<div class="modal-cover cover ${catClass(r.category)}"><span class="emoji" aria-hidden="true">${recipeEmoji(r)}</span>
+        <span class="cat">${esc(r.category || 'Minhas receitas')}</span>${closeBtn()}</div>
+      <div class="recipe-title"><h2>${esc(r.name)}</h2>
+        <div class="info">${r.time ? `<span>${icon('clock')}${r.time} min</span>` : ''}${r.servings ? `<span>${icon('users')}${plural(r.servings, 'porção', 'porções')}</span>` : ''}</div></div>
       <div class="modal-content">
+        ${callout}
         <section class="stack"><h3>Ingredientes</h3><ul class="ing-list">${items}</ul></section>
         ${r.steps ? `<section class="stack"><h3>Modo de preparo</h3><p class="steps">${esc(r.steps)}</p></section>` : ''}
+        <div class="actions">
+          ${r.builtin
+            ? `<button class="btn sm ghost" data-action="copy-recipe" data-id="${esc(r.id)}">${icon('pencil')} Copiar e editar</button>
+               <button class="btn sm ghost" data-action="hide-recipe" data-id="${esc(r.id)}">Ocultar receita</button>`
+            : `<button class="btn sm ghost" data-action="edit-recipe" data-id="${esc(r.id)}">${icon('pencil')} Editar</button>
+               <button class="btn sm ghost danger" data-action="delete-recipe" data-id="${esc(r.id)}">${icon('trash')} Excluir</button>`}
+        </div>
       </div>
       <div class="modal-foot">
-        ${r.builtin
-          ? `<button class="btn ghost" data-action="hide-recipe" data-id="${esc(r.id)}" style="margin-right:auto">Ocultar</button>
-             <button class="btn" data-action="copy-recipe" data-id="${esc(r.id)}">Copiar e editar</button>`
-          : `<button class="btn ghost danger" data-action="delete-recipe" data-id="${esc(r.id)}" style="margin-right:auto">Excluir</button>
-             <button class="btn" data-action="edit-recipe" data-id="${esc(r.id)}">Editar</button>`}
-        ${lacking.length ? `<button class="btn" data-action="recipe-to-shop" data-id="${esc(r.id)}">Faltantes → compras</button>` : ''}
-        <button class="btn primary" data-action="cook" data-id="${esc(r.id)}">Fiz esta receita</button>
+        ${lacking.length ? `<button class="btn" data-action="recipe-to-shop" data-id="${esc(r.id)}">${icon('cart')} Faltantes para compras</button>` : ''}
+        <button class="btn primary" data-action="cook" data-id="${esc(r.id)}">${icon('chef')} Fiz esta receita</button>
       </div>`,
     );
   }
@@ -589,10 +717,11 @@
     const allKeys = [...new Map(C.usableItems(state.items, t).sort(C.fefo).map((i) => [C.itemKey(i.name), i.name])).entries()];
 
     openModal(
-      `${modalHead('Dar baixa: ' + r.name, 'Confira o que será descontado do estoque. Você pode ajustar as quantidades.')}
+      `${modalHead(recipeEmoji(r) + ' ' + r.name, 'Confira o que vai sair do estoque. Você pode ajustar as quantidades.')}
       <form id="cook-form">
         <div class="modal-content">
-          <label style="max-width:200px">Porções feitas<input name="portions" type="number" min="0.25" step="any" value="${servings}" /></label>
+          <label>Quantas porções você fez?
+            <span class="stepper"><button type="button" data-step="-1" aria-label="Menos">−</button><input name="portions" type="number" min="0.5" step="any" value="${servings}" inputmode="decimal" /><button type="button" data-step="1" aria-label="Mais">+</button></span></label>
           <div id="cook-rows"></div>
           <label class="check"><input type="checkbox" name="shop" checked /> Colocar na lista de compras o que acabar</label>
         </div>
@@ -616,7 +745,7 @@
           else if (p.key && p.manual && p.needed) note = 'Não consegui converter a unidade. Informe quanto usou.';
           else if (p.key && p.approx) note = 'Conversão aproximada — ajuste se precisar.';
           return `<div class="cook-row" data-idx="${idx}">
-            <div><strong>${esc(p.ing.name)}</strong> <span class="muted small">— receita pede ${esc(C.formatQty(p.needed, p.ing.unit))}</span></div>
+            <div><strong>${foodEmoji(p.ing.name)} ${esc(p.ing.name)}</strong> <span class="muted small">· receita pede ${esc(C.formatQty(p.needed, p.ing.unit))}</span></div>
             <div class="line">
               <select data-role="key" aria-label="Item do estoque para ${esc(p.ing.name)}">${opts}</select>
               <input data-role="amount" type="number" min="0" step="any" inputmode="decimal" aria-label="Quantidade" value="${p.key && p.amount != null ? p.amount : ''}" ${p.key ? '' : 'disabled'} />
@@ -632,6 +761,13 @@
         }
 
         form.portions.addEventListener('input', draw);
+        $$('[data-step]', el).forEach((b) =>
+          b.addEventListener('click', () => {
+            const v = (parseFloat(String(form.portions.value).replace(',', '.')) || servings) + +b.dataset.step;
+            form.portions.value = Math.max(1, v);
+            draw();
+          }),
+        );
         $('#cook-rows', el).addEventListener('change', (e) => {
           if (e.target.dataset.role !== 'key') return;
           const idx = +e.target.closest('.cook-row').dataset.idx;
@@ -684,7 +820,10 @@
       `${modalHead(editing ? 'Editar receita' : 'Nova receita')}
       <form id="recipe-form">
         <div class="modal-content">
-          <label>Nome<input name="name" required value="${esc(isCopy ? r.name + ' (minha versão)' : r.name)}" /></label>
+          <div style="display:grid;grid-template-columns:80px 1fr;gap:12px">
+            <label>Ícone<input name="emoji" maxlength="4" value="${esc(r.emoji || '🍽️')}" style="text-align:center;font-size:1.4rem;padding:4px" /></label>
+            <label>Nome<input name="name" required value="${esc(isCopy ? r.name + ' (minha versão)' : r.name)}" /></label>
+          </div>
           <div class="grid-3">
             <label>Categoria<input name="category" list="cat-list" value="${esc(r.category || '')}" placeholder="Ex.: Doce" /></label>
             <label>Tempo (min)<input name="time" type="number" min="0" value="${r.time || ''}" /></label>
@@ -715,6 +854,7 @@
           if (!ingredients.length) return toast('Adicione pelo menos um ingrediente.');
           const data = {
             name: form.name.value.trim(),
+            emoji: form.emoji.value.trim() || '🍽️',
             category: form.category.value.trim() || 'Minhas receitas',
             time: parseInt(form.time.value, 10) || 0,
             servings: parseFloat(form.servings.value) || 1,
@@ -952,5 +1092,6 @@
   window.addEventListener('hashchange', () => { ui.tab = location.hash.slice(1); render(); });
   window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) { state = loadState(); render(); } });
 
+  $$('[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon, '')));
   render();
 })();

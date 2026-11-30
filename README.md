@@ -30,7 +30,7 @@ Os dados ficam salvos no próprio navegador.
 ### Outras funções
 
 - **Início**: resumo com itens vencidos, o que vence em 7 dias e sugestões para hoje.
-- **Compras**: lista de compras; “→ Estoque” cadastra o item comprado; “Copiar lista” para mandar no WhatsApp.
+- **Compras**: lista de compras; “Guardar” cadastra o item comprado no estoque; “Compartilhar” manda a lista no WhatsApp.
 - **Minhas receitas**: cadastre as suas escrevendo os ingredientes um por linha
   (`2 xícaras de farinha de trigo`, `Sal a gosto`, `Queijo ralado (opcional)`, `manteiga ou margarina`).
   As receitas padrão podem ser ocultadas ou copiadas para você editar.

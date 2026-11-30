@@ -5,31 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Minha Despensa</title>
   <meta name="description" content="Controle de estoque da despensa e geladeira, com validade, baixa automática e sugestões de receitas." />
-  <meta name="theme-color" content="#2f6b4f" />
+  <meta name="theme-color" content="#faf6ef" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#151a17" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <img src="icon.svg" alt="" width="32" height="32" />
-      <div>
-        <h1>Minha Despensa</h1>
-        <p id="today-label" class="muted small"></p>
-      </div>
+    <div class="topbar-inner">
+      <a class="brand" href="#inicio" data-tab-link="inicio">
+        <img src="icon.svg" alt="" width="38" height="38" />
+        <div>
+          <span class="brand-name">Minha Despensa</span>
+          <span id="today-label" class="brand-date"></span>
+        </div>
+      </a>
+      <nav class="tabs" id="tabs" aria-label="Seções">
+        <button data-tab="inicio" class="tab"><span class="ico" data-icon="home"></span><span class="tab-label">Início</span></button>
+        <button data-tab="estoque" class="tab"><span class="ico" data-icon="box"></span><span class="tab-label">Estoque</span></button>
+        <button data-tab="receitas" class="tab"><span class="ico" data-icon="chef"></span><span class="tab-label">Receitas</span></button>
+        <button data-tab="compras" class="tab"><span class="ico" data-icon="cart"></span><span class="tab-label">Compras</span><span class="badge" id="shop-count" hidden></span></button>
+        <button data-tab="mais" class="tab"><span class="ico" data-icon="sliders"></span><span class="tab-label">Mais</span></button>
+      </nav>
     </div>
-    <nav class="tabs" id="tabs" aria-label="Seções">
-      <button data-tab="inicio" class="tab"><span class="ico" aria-hidden="true">⌂</span><span>Início</span></button>
-      <button data-tab="estoque" class="tab"><span class="ico" aria-hidden="true">▤</span><span>Estoque</span></button>
-      <button data-tab="receitas" class="tab"><span class="ico" aria-hidden="true">♨</span><span>Receitas</span></button>
-      <button data-tab="compras" class="tab"><span class="ico" aria-hidden="true">✓</span><span>Compras</span><span class="badge" id="shop-count" hidden></span></button>
-      <button data-tab="mais" class="tab"><span class="ico" aria-hidden="true">⋯</span><span>Mais</span></button>
-    </nav>
   </header>
 
   <main id="view" tabindex="-1"></main>
+
+  <button class="fab" id="fab" data-action="new-item" aria-label="Adicionar item ao estoque"><span data-icon="plus"></span></button>
 
   <dialog id="modal">
     <div id="modal-body"></div>
