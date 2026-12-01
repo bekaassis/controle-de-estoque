@@ -279,7 +279,7 @@
     [['bacon', 'presunto', 'peito peru'], '🥓'], [['linguica', 'calabresa', 'salsicha'], '🌭'],
     [['peixe', 'tilapia', 'salmao', 'atum', 'sardinha', 'bacalhau'], '🐟'], [['camarao'], '🦐'],
     [['chocolate', 'achocolatado', 'cacau', 'granulado'], '🍫'], [['acucar', 'adocante'], '🍬'], [['mel'], '🍯'],
-    [['sal'], '🧂'], [['oleo', 'azeite'], '🫒'], [['cafe'], '☕'], [['cha'], '🍵'], [['fermento'], '🧁'],
+    [['sal'], '🧂'], [['oleo', 'azeite'], '🫒'], [['cafe', 'filtro', 'capsula'], '☕'], [['cha'], '🍵'], [['fermento'], '🧁'],
     [['biscoito', 'bolacha'], '🍪'], [['suco'], '🧃'], [['refrigerante'], '🥤'], [['agua'], '💧'],
     [['vinho'], '🍷'], [['cerveja'], '🍺'], [['sorvete'], '🍨'], [['pimenta'], '🌶️'],
     [['cheiro verde', 'salsa', 'cebolinha', 'manjericao', 'alecrim', 'louro', 'oregano', 'coentro'], '🌿'],
@@ -430,7 +430,7 @@
         <div class="card welcome">
           <div class="emojis" aria-hidden="true">🥕🧀🥚🍅</div>
           <h1>Boas-vindas à sua despensa</h1>
-          <p class="muted">Cadastre o que você tem na geladeira, no freezer e na despensa. O app avisa o que está vencendo,
+          <p class="muted">Cadastre o que você tem na geladeira, no freezer, na despensa e no cantinho do café. O app avisa o que está vencendo,
           sugere receitas com o que já existe em casa e dá baixa no estoque quando você cozinha.</p>
           <div class="actions">
             <button class="btn primary" data-action="new-item">${icon('plus')} Cadastrar item</button>
@@ -507,7 +507,7 @@
 
     const counts = { todos: state.items.length };
     Object.keys(C.LOCATIONS).forEach((k) => (counts[k] = state.items.filter((i) => i.location === k).length));
-    const locEmoji = { todos: '🏠', geladeira: '🧊', despensa: '🥫', freezer: '❄️' };
+    const locEmoji = { todos: '🏠', geladeira: '🧊', despensa: '🥫', freezer: '❄️', cafe: '☕' };
     const chips = [['todos', 'Tudo'], ...Object.entries(C.LOCATIONS)]
       .map(([k, v]) => `<button class="chip" data-action="stock-loc" data-loc="${k}" aria-pressed="${f.loc === k}"><span aria-hidden="true">${locEmoji[k]}</span>${v}<span class="count">${counts[k]}</span></button>`)
       .join('');
@@ -1371,6 +1371,7 @@
       ['Óleo de soja', 900, 'ml', 'despensa', d(180)], ['Fermento em pó', 100, 'g', 'despensa', d(150)], ['Achocolatado', 400, 'g', 'despensa', d(160)],
       ['Peito de frango', 1, 'kg', 'freezer', d(60)], ['Carne moída', 500, 'g', 'freezer', d(45)], ['Pão de forma', 1, 'pacote', 'despensa', d(-1)],
       ['Iogurte natural', 1, 'un', 'geladeira', d(-3)], ['Aveia em flocos', 250, 'g', 'despensa', d(100)],
+      ['Café em pó', 500, 'g', 'cafe', d(90)], ['Chá de camomila', 1, 'caixa', 'cafe', d(300)], ['Filtro de papel', 1, 'caixa', 'cafe', ''],
     ].map(([name, quantity, unit, location, expiry]) => ({ id: uid(), addedAt: nowISO(), name, quantity, unit, location, expiry }));
   }
 

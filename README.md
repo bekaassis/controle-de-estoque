@@ -22,7 +22,7 @@ rodando. Um backup exportado de uma versão pode ser importado na outra.
 
 1. Abra o `index.html` no navegador (dois cliques no arquivo já funcionam).
 2. Cadastre seus itens:
-   - **+ Item**: nome, quantidade, unidade, local (geladeira/despensa/freezer) e validade.
+   - **+ Item**: nome, quantidade, unidade, local (geladeira/despensa/freezer/café) e validade.
    - **Adicionar vários**: cole uma lista, um item por linha, com validade opcional no final:
      ```
      2 kg de arroz

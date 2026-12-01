@@ -38,6 +38,7 @@
     geladeira: 'Geladeira',
     despensa: 'Despensa',
     freezer: 'Freezer',
+    cafe: 'Café',
   };
 
   // Densidade aproximada (g/ml) para converter medidas caseiras em peso.
