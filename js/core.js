@@ -40,10 +40,11 @@
     freezer: 'Freezer',
     cafe: 'Café',
     limpeza: 'Limpeza',
+    higiene: 'Higiene',
   };
 
   // Locais cujos itens não são comida: ficam no estoque, mas nunca entram nas receitas.
-  const NON_FOOD_LOCATIONS = new Set(['limpeza']);
+  const NON_FOOD_LOCATIONS = new Set(['limpeza', 'higiene']);
 
   // Densidade aproximada (g/ml) para converter medidas caseiras em peso.
   const DENSITY = {

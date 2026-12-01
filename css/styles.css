@@ -38,6 +38,8 @@
   --loc-cafe-soft: #f4e6dc;
   --loc-limpeza: #6b52b8;
   --loc-limpeza-soft: #ece6fb;
+  --loc-higiene: #23806a;
+  --loc-higiene-soft: #dcf2ea;
 
   --shadow-sm: 0 1px 2px rgba(60, 45, 20, .06);
   --shadow: 0 1px 2px rgba(60, 45, 20, .05), 0 6px 20px -6px rgba(60, 45, 20, .12);
@@ -83,6 +85,8 @@
     --loc-cafe-soft: #36261c;
     --loc-limpeza: #b8a4f2;
     --loc-limpeza-soft: #2a2342;
+    --loc-higiene: #7fd6bc;
+    --loc-higiene-soft: #17322a;
     --shadow-sm: none;
     --shadow: 0 8px 24px -10px rgba(0, 0, 0, .6);
     --shadow-lg: 0 24px 60px -12px rgba(0, 0, 0, .7);
@@ -122,6 +126,8 @@
     --loc-cafe-soft: #36261c;
     --loc-limpeza: #b8a4f2;
     --loc-limpeza-soft: #2a2342;
+    --loc-higiene: #7fd6bc;
+    --loc-higiene-soft: #17322a;
     --shadow-sm: none;
     --shadow: 0 8px 24px -10px rgba(0, 0, 0, .6);
     --shadow-lg: 0 24px 60px -12px rgba(0, 0, 0, .7);
@@ -390,6 +396,7 @@ input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; accent-color:
 .avatar.despensa { background: var(--loc-despensa-soft); }
 .avatar.cafe { background: var(--loc-cafe-soft); }
 .avatar.limpeza { background: var(--loc-limpeza-soft); }
+.avatar.higiene { background: var(--loc-higiene-soft); }
 .row .main { flex: 1; min-width: 0; }
 .row .name { font-weight: 800; overflow-wrap: anywhere; line-height: 1.25; }
 .row .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 5px; }
@@ -414,6 +421,7 @@ input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; accent-color:
 .pill.despensa { background: var(--loc-despensa-soft); color: var(--loc-despensa); }
 .pill.cafe { background: var(--loc-cafe-soft); color: var(--loc-cafe); }
 .pill.limpeza { background: var(--loc-limpeza-soft); color: var(--loc-limpeza); }
+.pill.higiene { background: var(--loc-higiene-soft); color: var(--loc-higiene); }
 
 .group-title { display: flex; align-items: center; gap: 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 22px 0 10px; font-weight: 800; }
 .group-title::after { content: ""; flex: 1; height: 1px; background: var(--border); }

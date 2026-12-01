@@ -263,6 +263,10 @@
 
   // Emoji de cada alimento, escolhido pelas palavras do nome (as mais específicas primeiro).
   const FOOD_EMOJI = [
+    [['escova dente', 'creme dental', 'pasta dente', 'fio dental', 'enxaguante bucal'], '🪥'],
+    [['shampoo', 'xampu', 'condicionador', 'sabonete liquido', 'hidratante', 'protetor solar', 'desodorante', 'perfume'], '🧴'],
+    [['sabonete'], '🧼'], [['absorvente', 'algodao', 'cotonete', 'fralda', 'lenco umedecido'], '🩹'],
+    [['barbeador', 'lamina', 'gilete', 'aparelho barbear'], '🪒'],
     [['agua sanitaria', 'alvejante', 'desinfetante', 'amaciante', 'limpador', 'multiuso', 'alcool', 'lustra movel'], '🧴'],
     [['detergente', 'sabao', 'lava louca', 'lava roupa'], '🧼'],
     [['esponja', 'pano', 'flanela', 'vassoura', 'rodo'], '🧽'],
@@ -434,7 +438,7 @@
         <div class="card welcome">
           <div class="emojis" aria-hidden="true">🥕🧀🥚🍅</div>
           <h1>Boas-vindas à sua despensa</h1>
-          <p class="muted">Cadastre o que você tem na geladeira, no freezer, na despensa, no cantinho do café e os produtos de limpeza. O app avisa o que está vencendo,
+          <p class="muted">Cadastre o que você tem na geladeira, no freezer, na despensa, no cantinho do café e os produtos de limpeza e de higiene. O app avisa o que está vencendo,
           sugere receitas com o que já existe em casa e dá baixa no estoque quando você cozinha.</p>
           <div class="actions">
             <button class="btn primary" data-action="new-item">${icon('plus')} Cadastrar item</button>
@@ -511,7 +515,7 @@
 
     const counts = { todos: state.items.length };
     Object.keys(C.LOCATIONS).forEach((k) => (counts[k] = state.items.filter((i) => i.location === k).length));
-    const locEmoji = { todos: '🏠', geladeira: '🧊', despensa: '🥫', freezer: '❄️', cafe: '☕', limpeza: '🧽' };
+    const locEmoji = { todos: '🏠', geladeira: '🧊', despensa: '🥫', freezer: '❄️', cafe: '☕', limpeza: '🧽', higiene: '🪥' };
     const chips = [['todos', 'Tudo'], ...Object.entries(C.LOCATIONS)]
       .map(([k, v]) => `<button class="chip" data-action="stock-loc" data-loc="${k}" aria-pressed="${f.loc === k}"><span aria-hidden="true">${locEmoji[k]}</span>${v}<span class="count">${counts[k]}</span></button>`)
       .join('');
@@ -809,7 +813,7 @@
 
   function openBulkAdd() {
     openModal(
-      `${modalHead('Adicionar vários itens', 'Um item por linha: quantidade, unidade, nome e (opcional) validade.')}
+      `${modalHead('Adicionar vários itens', 'Um item por linha (ou separados por vírgula): quantidade, unidade, nome e, se quiser, a validade.')}
       <form id="bulk-form">
         <div class="modal-content">
           <label>Itens<textarea name="lines" rows="9" placeholder="2 kg de arroz\n1 dúzia de ovos 15/12\n3 l de leite 10/12/2026\n500 g de carne moída 05/12\n4 tomates\n1 pacote de macarrão"></textarea></label>
@@ -822,7 +826,7 @@
       (el) => {
         const form = $('#bulk-form', el);
         const t = today();
-        const parsed = () => form.lines.value.split('\n').map((l) => parseStockLine(l, t)).filter(Boolean);
+        const parsed = () => form.lines.value.split(/[;\n]+|,(?!\d)/).map((l) => parseStockLine(l, t)).filter(Boolean);
         const preview = () => {
           const list = parsed();
           $('#bulk-preview', el).innerHTML = list.length
@@ -1377,6 +1381,7 @@
       ['Iogurte natural', 1, 'un', 'geladeira', d(-3)], ['Aveia em flocos', 250, 'g', 'despensa', d(100)],
       ['Café em pó', 500, 'g', 'cafe', d(90)], ['Chá de camomila', 1, 'caixa', 'cafe', d(300)], ['Filtro de papel', 1, 'caixa', 'cafe', ''],
       ['Detergente', 2, 'un', 'limpeza', ''], ['Água sanitária', 1, 'l', 'limpeza', d(180)], ['Esponja', 3, 'un', 'limpeza', ''],
+      ['Shampoo', 1, 'un', 'higiene', d(400)], ['Sabonete', 4, 'un', 'higiene', ''], ['Creme dental', 2, 'un', 'higiene', d(500)],
     ].map(([name, quantity, unit, location, expiry]) => ({ id: uid(), addedAt: nowISO(), name, quantity, unit, location, expiry }));
   }
 

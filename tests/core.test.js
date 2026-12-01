@@ -134,3 +134,10 @@ test('itens do local Limpeza não entram nas receitas', () => {
   const cozinha = [item('Vinagre', 1, 'l', '', { location: 'despensa' })];
   assert.equal(C.analyzeRecipe(recipe, cozinha, settings, TODAY).canMake, true);
 });
+
+test('itens do local Higiene não entram nas receitas', () => {
+  const recipe = { name: 'X', ingredients: [{ name: 'Óleo de coco', qty: 1, unit: 'colher_sopa' }] };
+  const higiene = [item('Óleo de coco', 200, 'ml', '', { location: 'higiene' })];
+  assert.equal(C.analyzeRecipe(recipe, higiene, settings, TODAY).canMake, false);
+  assert.equal(C.usableItems(higiene, TODAY).length, 0);
+});
