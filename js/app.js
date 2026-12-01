@@ -263,6 +263,10 @@
 
   // Emoji de cada alimento, escolhido pelas palavras do nome (as mais específicas primeiro).
   const FOOD_EMOJI = [
+    [['agua sanitaria', 'alvejante', 'desinfetante', 'amaciante', 'limpador', 'multiuso', 'alcool', 'lustra movel'], '🧴'],
+    [['detergente', 'sabao', 'lava louca', 'lava roupa'], '🧼'],
+    [['esponja', 'pano', 'flanela', 'vassoura', 'rodo'], '🧽'],
+    [['saco lixo', 'luva'], '🧤'], [['papel higienico', 'papel toalha', 'guardanapo'], '🧻'],
     [['condensado', 'creme leite', 'extrato', 'molho'], '🥫'],
     [['leite coco', 'coco'], '🥥'], [['iogurte', 'requeijao'], '🥣'], [['manteiga', 'margarina'], '🧈'],
     [['ovo'], '🥚'], [['leite'], '🥛'], [['queijo', 'mussarela', 'parmesao'], '🧀'],
@@ -430,7 +434,7 @@
         <div class="card welcome">
           <div class="emojis" aria-hidden="true">🥕🧀🥚🍅</div>
           <h1>Boas-vindas à sua despensa</h1>
-          <p class="muted">Cadastre o que você tem na geladeira, no freezer, na despensa e no cantinho do café. O app avisa o que está vencendo,
+          <p class="muted">Cadastre o que você tem na geladeira, no freezer, na despensa, no cantinho do café e os produtos de limpeza. O app avisa o que está vencendo,
           sugere receitas com o que já existe em casa e dá baixa no estoque quando você cozinha.</p>
           <div class="actions">
             <button class="btn primary" data-action="new-item">${icon('plus')} Cadastrar item</button>
@@ -507,7 +511,7 @@
 
     const counts = { todos: state.items.length };
     Object.keys(C.LOCATIONS).forEach((k) => (counts[k] = state.items.filter((i) => i.location === k).length));
-    const locEmoji = { todos: '🏠', geladeira: '🧊', despensa: '🥫', freezer: '❄️', cafe: '☕' };
+    const locEmoji = { todos: '🏠', geladeira: '🧊', despensa: '🥫', freezer: '❄️', cafe: '☕', limpeza: '🧽' };
     const chips = [['todos', 'Tudo'], ...Object.entries(C.LOCATIONS)]
       .map(([k, v]) => `<button class="chip" data-action="stock-loc" data-loc="${k}" aria-pressed="${f.loc === k}"><span aria-hidden="true">${locEmoji[k]}</span>${v}<span class="count">${counts[k]}</span></button>`)
       .join('');
@@ -1372,6 +1376,7 @@
       ['Peito de frango', 1, 'kg', 'freezer', d(60)], ['Carne moída', 500, 'g', 'freezer', d(45)], ['Pão de forma', 1, 'pacote', 'despensa', d(-1)],
       ['Iogurte natural', 1, 'un', 'geladeira', d(-3)], ['Aveia em flocos', 250, 'g', 'despensa', d(100)],
       ['Café em pó', 500, 'g', 'cafe', d(90)], ['Chá de camomila', 1, 'caixa', 'cafe', d(300)], ['Filtro de papel', 1, 'caixa', 'cafe', ''],
+      ['Detergente', 2, 'un', 'limpeza', ''], ['Água sanitária', 1, 'l', 'limpeza', d(180)], ['Esponja', 3, 'un', 'limpeza', ''],
     ].map(([name, quantity, unit, location, expiry]) => ({ id: uid(), addedAt: nowISO(), name, quantity, unit, location, expiry }));
   }
 

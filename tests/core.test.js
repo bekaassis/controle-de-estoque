@@ -126,3 +126,11 @@ test('plano de baixa converte para a unidade do estoque', () => {
   assert.equal(get('Óleo').amount, 180);
   assert.equal(C.analyzeRecipe(bolo, items, settings, TODAY).canMake, true);
 });
+
+test('itens do local Limpeza não entram nas receitas', () => {
+  const recipe = { name: 'X', ingredients: [{ name: 'Vinagre', qty: 1, unit: 'colher_sopa' }] };
+  const limpeza = [item('Vinagre', 1, 'l', '', { location: 'limpeza' })];
+  assert.equal(C.analyzeRecipe(recipe, limpeza, settings, TODAY).canMake, false);
+  const cozinha = [item('Vinagre', 1, 'l', '', { location: 'despensa' })];
+  assert.equal(C.analyzeRecipe(recipe, cozinha, settings, TODAY).canMake, true);
+});

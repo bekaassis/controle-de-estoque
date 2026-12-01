@@ -39,7 +39,11 @@
     despensa: 'Despensa',
     freezer: 'Freezer',
     cafe: 'Café',
+    limpeza: 'Limpeza',
   };
+
+  // Locais cujos itens não são comida: ficam no estoque, mas nunca entram nas receitas.
+  const NON_FOOD_LOCATIONS = new Set(['limpeza']);
 
   // Densidade aproximada (g/ml) para converter medidas caseiras em peso.
   const DENSITY = {
@@ -278,7 +282,7 @@
   }
 
   function usableItems(items, today) {
-    return items.filter((i) => i.quantity > 0 && !isExpired(i, today));
+    return items.filter((i) => i.quantity > 0 && !isExpired(i, today) && !NON_FOOD_LOCATIONS.has(i.location));
   }
 
   // ---------------------------------------------------------------------------

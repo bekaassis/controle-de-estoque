@@ -22,7 +22,7 @@ rodando. Um backup exportado de uma versão pode ser importado na outra.
 
 1. Abra o `index.html` no navegador (dois cliques no arquivo já funcionam).
 2. Cadastre seus itens:
-   - **+ Item**: nome, quantidade, unidade, local (geladeira/despensa/freezer/café) e validade.
+   - **+ Item**: nome, quantidade, unidade, local (geladeira/despensa/freezer/café/limpeza) e validade.
    - **Adicionar vários**: cole uma lista, um item por linha, com validade opcional no final:
      ```
      2 kg de arroz
@@ -82,6 +82,7 @@ Publique a pasta em qualquer hospedagem de site estático (por exemplo, GitHub P
   Conversões entre peso, volume e unidade usam densidades e pesos médios aproximados
   (ex.: 1 xícara de farinha ≈ 120 g, 1 tomate ≈ 120 g). Na hora da baixa você pode corrigir.
 - **Itens vencidos** não entram nas sugestões nem na baixa automática.
+- **Produtos de limpeza** (local “Limpeza”) ficam no estoque e na lista de compras, mas nunca entram nas receitas.
 
 Rodar os testes (precisa de Node.js 18+):
 
